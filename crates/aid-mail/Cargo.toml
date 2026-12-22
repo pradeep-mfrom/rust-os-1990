@@ -1,0 +1,8 @@
+[package]
+name = "aid-mail"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Zero external dependencies: pure stdlib Maildir reader, HTML sanitizer, draft-only writer.
