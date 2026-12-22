@@ -1,0 +1,14 @@
+/target
+/dist
+.DS_Store
+__pycache__/
+*.pyc
+*.img
+*.ko
+*.ko.*
+vmlinuz
+*.tmp
+*.sock
+*.age
+*.tsv
+hardware-configuration.nix
