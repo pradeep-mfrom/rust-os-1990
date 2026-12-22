@@ -1,0 +1,9 @@
+[Unit]
+Description=Deterministic Maildir Sync (outside LLM sandbox)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/mbsync -a
+NoNewPrivileges=yes
+PrivateTmp=yes
