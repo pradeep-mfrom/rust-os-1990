@@ -1,0 +1,8 @@
+[package]
+name = "aid-browser"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Zero external dependencies; talks to isolated `moli` container over IPC.
