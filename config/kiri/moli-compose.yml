@@ -1,0 +1,24 @@
+# Ephemeral `moli` agentic browser container for `kiri` (or rootless `podman`).
+# Security invariants (spec.md §3.3 & §4):
+# - Completely isolated from human `LibreWolf` browser (ZERO shared cookies/profiles).
+# - Ephemeral tmpfs profile (wiped on container stop).
+# - Read-only root filesystem, dropped Linux capabilities, 512 MB RAM cap.
+# - `kiri share` MUST stay disabled.
+
+services:
+  moli:
+    image: ghcr.io/lexmount/moli:latest
+    container_name: a1990-moli
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+      - /home/moli:rw,noexec,nosuid,size=128m
+    ports:
+      # Loopback only — never bind 0.0.0.0
+      - "127.0.0.1:9222:9222"
+    restart: "no"
