@@ -1,0 +1,32 @@
+#!/usr/sbin/nft -f
+# Default-deny outbound egress firewall for the `aid` local AI system user.
+#
+# Invariants (spec.md §4):
+# - `aid` (LLM, OCR, STT, TTS, AT-SPI workers) has ZERO outbound internet access.
+# - Loopback (127.0.0.1 / ::1) is allowed ONLY for local UDS/loopback IPC.
+# - Networked helpers (`mbsync`, `moli`, `restic`) run under separate users/containers.
+
+flush ruleset
+
+table inet a1990_aid {
+    chain output {
+        type filter hook output priority 0; policy accept;
+
+        # Always allow loopback for local IPC
+        oif "lo" accept
+
+        # Allow established/related for normal user apps
+        ct state established,related accept
+
+        # Hard-block ALL non-loopback outbound traffic from the `aid` system user
+        meta skuid "aid" counter drop
+    }
+
+    chain input {
+        type filter hook input priority 0; policy drop;
+
+        iif "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+    }
+}
