@@ -1,0 +1,8 @@
+[package]
+name = "aid-llm"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Zero external dependencies; talks to single shared `llama.cpp` Vulkan server (UDS/loopback).
