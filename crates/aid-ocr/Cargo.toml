@@ -1,0 +1,8 @@
+[package]
+name = "aid-ocr"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Zero external dependencies in core contract; bind ONNX Runtime (`ort`) on Linux+T2 target.
