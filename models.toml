@@ -1,0 +1,88 @@
+# Post-install model manifest for MacBook Pro A1990 (16 GB RAM, 4 GB Radeon, i7 AVX2)
+# Heavy weights are NEVER baked into the OS ISO.
+# Fetch once after install via: aid models fetch --profile lean|full
+# Replace placeholder URLs and sha256 values with pinned release hashes before production use.
+
+[storage]
+models_dir = "/models"
+read_only_in_sandbox = true
+
+[[models]]
+name = "qwen-tool-3b-q4_k_m"
+profile = "lean"
+role = "llm_hot"
+runtime = "llama.cpp-vulkan"
+target = "radeon-4gb"
+est_size_mb = 2300
+url = "TBD"
+sha256 = "TBD"
+
+[[models]]
+name = "ocria-nano-1-onnx"
+profile = "lean"
+role = "ocr"
+runtime = "onnx-cpu"
+target = "i7-avx2"
+est_size_mb = 35
+url = "TBD"
+sha256 = "TBD"
+
+[[models]]
+name = "silero-vad-onnx"
+profile = "lean"
+role = "vad"
+runtime = "onnx-cpu"
+target = "i7-avx2"
+est_size_mb = 2
+url = "TBD"
+sha256 = "TBD"
+
+[[models]]
+name = "openwakeword-onnx"
+profile = "lean"
+role = "wakeword"
+runtime = "onnx-cpu"
+target = "i7-avx2"
+est_size_mb = 3
+url = "TBD"
+sha256 = "TBD"
+
+[[models]]
+name = "whisper-base-en"
+profile = "lean"
+role = "stt"
+runtime = "whisper.cpp-cpu"
+target = "i7-avx2"
+est_size_mb = 148
+url = "TBD"
+sha256 = "TBD"
+
+[[models]]
+name = "kokoro-82m-int8-onnx"
+profile = "lean"
+role = "tts"
+runtime = "onnx-cpu"
+target = "i7-avx2"
+est_size_mb = 120
+url = "TBD"
+sha256 = "TBD"
+
+[[models]]
+name = "qwen-heavy-7b-q4_k_m"
+profile = "full"
+role = "llm_ondemand"
+runtime = "llama.cpp-vulkan-hybrid"
+target = "radeon-4gb+ram"
+est_size_mb = 4800
+url = "TBD"
+sha256 = "TBD"
+
+[[models]]
+name = "qwen-coder-fim-3b-q4_k_m"
+profile = "full"
+role = "llm_coding_fim"
+runtime = "llama.cpp-vulkan"
+target = "radeon-4gb"
+est_size_mb = 2100
+url = "TBD"
+sha256 = "TBD"
