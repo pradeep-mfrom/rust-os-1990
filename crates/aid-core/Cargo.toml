@@ -1,0 +1,13 @@
+[package]
+name = "aid-core"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustguard = { path = "../rustguard" }
+aid-mail = { path = "../aid-mail" }
+aid-cron = { path = "../aid-cron" }
+aid-llm = { path = "../aid-llm" }
+aid-ui = { path = "../aid-ui" }
+aid-browser = { path = "../aid-browser" }
