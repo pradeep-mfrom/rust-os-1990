@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rustguard",
+    "crates/aid-core",
+    "crates/aid-sandbox",
+    "crates/aid-mail",
+    "crates/aid-cron",
+    "crates/aid-ocr",
+    "crates/aid-voice",
+    "crates/aid-ui",
+    "crates/aid-browser",
+    "crates/aid-index",
+    "crates/aid-llm",
+    "crates/aid-cli",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
