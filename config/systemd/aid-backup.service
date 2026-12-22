@@ -1,0 +1,8 @@
+[Unit]
+Description=Encrypted restic backup (external drive / local NAS)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/restic backup --tag a1990-auto --exclude-caches --exclude /run/aid/scratch %h/Notes %h/Maildir %h/.config/a1990
+NoNewPrivileges=yes
+PrivateTmp=yes
