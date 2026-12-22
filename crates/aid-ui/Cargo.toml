@@ -1,0 +1,8 @@
+[package]
+name = "aid-ui"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Zero external dependencies; bind Linux AT-SPI D-Bus bridge in Phase 8.
