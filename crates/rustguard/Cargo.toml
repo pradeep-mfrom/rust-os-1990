@@ -1,0 +1,8 @@
+[package]
+name = "rustguard"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Deliberately zero external dependencies for the core deterministic engine.
