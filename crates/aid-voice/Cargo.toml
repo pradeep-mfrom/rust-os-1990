@@ -1,0 +1,8 @@
+[package]
+name = "aid-voice"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Zero external dependencies in core state machine; wire PipeWire + `ort` + whisper.cpp on Linux.
