@@ -1,0 +1,8 @@
+[package]
+name = "aid-cron"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Zero external dependencies: allowlisted job templates, pending queue, systemd --user unit writer.
