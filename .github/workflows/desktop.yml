@@ -37,6 +37,9 @@ jobs:
       - name: Build
         run: nix build "./config/nixos#${{ matrix.target }}" --out-link driver
       - name: Run
+        env:
+          # The VM's disk goes here; the default is a small RAM disk.
+          XDG_RUNTIME_DIR: ${{ runner.temp }}
         run: |
           mkdir screenshots
           ./driver/bin/nixos-test-driver --output_directory screenshots

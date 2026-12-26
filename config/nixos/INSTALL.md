@@ -81,6 +81,9 @@ the Wi-Fi firmware from Apple.
 | Start Linux | Hold Option (⌥) at startup and pick **EFI Boot** |
 | Start macOS | Hold Option (⌥) at startup and pick **Macintosh HD** |
 | Install an app | Open **COSMIC Store** |
+| Watch streaming video | Use **Firefox** (LibreWolf blocks it by default) |
+| Add a printer | Open **Print Settings** |
+| Scan a page | Open **Document Scanner** |
 | Update the system | `cd /etc/rust-os/config/nixos && sudo nix flake update && sudo nixos-rebuild switch --flake .#a1990` |
 | Undo a bad update | Pick an older entry in the boot menu |
 | Fix a Mac that won't wake from sleep | Pick the **radeon-off** entry in the boot menu |

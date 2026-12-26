@@ -25,7 +25,7 @@ in
         ("org.gnome.Calculator", "org.gnome.Calculator"),
         ("org.gnome.Shotwell", "org.gnome.Shotwell"),
         ("org.keepassxc.KeePassXC", "org.keepassxc.KeePassXC"),
-        ("org.gnome.SimpleScan", "simple-scan"),
+        ("org.gnome.SimpleScan", "org.gnome.SimpleScan"),
         ("system-config-printer", "system-config-printer"),
         ("com.system76.CosmicFiles", "com.system76.CosmicFiles"),
         ("com.system76.CosmicEdit", "com.system76.CosmicEdit"),
