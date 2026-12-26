@@ -44,8 +44,8 @@ in
     assert not failed, f"apps that did not open a window: {failed}"
 
     with subtest("Print a page"):
-        machine.succeed(as_me("echo 'hello printer' | lp -d PDF"))
-        machine.wait_until_succeeds("find /var/spool/cups-pdf-PDF /home/me -name '*.pdf' | grep -q pdf", timeout=120)
+        machine.succeed(as_me("echo 'hello printer' | lp -d pdf"))
+        machine.wait_until_succeeds("find /var/spool/cups-pdf-pdf/users/me -name '*.pdf' | grep pdf", timeout=120)
 
     with subtest("Nothing in the background is broken"):
         broken = machine.succeed("systemctl --failed --plain --no-legend | grep -v flathub.service || true")
