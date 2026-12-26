@@ -18,7 +18,8 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 | **End-to-End Safety Pipeline (`aid-core`)** | **`PIPELINE_SELFTEST=PASS`** (HTML mail sanitized, outbound masked, secrets blocked, `bash` rejected, cron pending-only, inbound redacted, SSRF blocked, AT-SPI blocked-app check) |
 | **T2 Kernel Extractor (`scripts/extract-kernel.py`)** | Verified `--mode lab` (60 modules, **0 `nvme`**) & `--mode full` (69 modules incl. `nvme`, `dm-crypt`, `btrfs`) |
 | **Bootable Safe Lab USB (`scripts/pack-lab-usb.sh`)** | Generates ~40 MB `dist/usb/` (`EFI/BOOT/BOOTX64.EFI`, `vmlinuz`, `initrd.img`, zero `nvme`) |
-| **Pending Real A1990 Hardware** | First USB boot test on A1990, NixOS flake build on Linux, pinned `models.toml` downloads, live native bindings (`llama.cpp` Vulkan, `ort` ONNX, `whisper.cpp`, `AT-SPI`, `moli`, `oo7`/`rage`) |
+| **Everyday Desktop (`config/nixos`)** | Builds from a pinned NixOS 26.11 and boots in QEMU to a COSMIC desktop with browser, mail, office, app store, sound and printing. Try it with `nix run ./config/nixos#vm`; install steps in [INSTALL.md](config/nixos/INSTALL.md) |
+| **Pending Real A1990 Hardware** | First USB boot test on A1990, first install of the desktop on A1990, pinned `models.toml` downloads, live native bindings (`llama.cpp` Vulkan, `ort` ONNX, `whisper.cpp`, `AT-SPI`, `moli`, `oo7`/`rage`) |
 
 ---
 
@@ -63,7 +64,7 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 │   ├── aid-index/                # Opted-in hybrid search + retention TTL pruning
 │   └── aid-cli/                  # Unified `aid` binary & built-in selftests
 ├── config/
-│   ├── nixos/                    # flake.nix, configuration.nix, post-install-a1990.sh
+│   ├── nixos/                    # Everyday desktop: flake.nix, configuration.nix, a1990.nix, vm.nix, INSTALL.md
 │   ├── nftables/                 # Default-deny outbound egress rules for `aid`
 │   ├── systemd/                  # rustguard.service, mail-sync & restic timers
 │   ├── kiri/                     # Ephemeral moli-compose.yml container manifest
@@ -114,7 +115,8 @@ This project stands on the shoulders of many outstanding open-source projects:
 * **[thermald](https://github.com/intel/thermal_daemon)**, **[auto-cpufreq](https://github.com/AdnanHodzic/auto-cpufreq)**, and **[EasyEffects](https://github.com/wwmm/easyeffects)** — Intel thermal, battery, and A1990 speaker DSP tuning.
 
 ### Rust Userspace, Desktop, Containers & Browsers
-* **[niri](https://github.com/YaLTeR/niri)** — scrollable Wayland compositor in Rust.
+* **[COSMIC](https://github.com/pop-os/cosmic-epoch)** — the default desktop environment, written in Rust.
+* **[niri](https://github.com/YaLTeR/niri)** — scrollable Wayland compositor in Rust (alternative session).
 * **[uutils/coreutils](https://github.com/uutils/coreutils)**, **[sudo-rs](https://github.com/trifectatechfoundation/sudo-rs)**, **[ntpd-rs](https://github.com/pendulum-project/ntpd-rs)**, **[ripgrep](https://github.com/BurntSushi/ripgrep)**, **[fd](https://github.com/sharkdp/fd)**, **[bat](https://github.com/sharkdp/bat)**, **[starship](https://github.com/starship/starship)**, **[Helix](https://github.com/helix-editor/helix)**, and **[Zed](https://github.com/zed-industries/zed)**.
 * **[kiri](https://github.com/libracoder/kiri)** — lightweight (~15 MB) Rust container runtime (with **[Podman](https://podman.io/)** as rootless fallback).
 * **[moli](https://github.com/lexmount/moli)** — Rust structure-first headless browser engine for agentic web reading.
