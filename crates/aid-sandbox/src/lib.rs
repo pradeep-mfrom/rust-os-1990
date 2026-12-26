@@ -200,7 +200,7 @@ mod linux {
         fn unshare(flags: i32) -> i32;
         fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32;
         fn syscall(num: i64, ...) -> i64;
-        fn open(pathname: *const i8, flags: i32) -> i32;
+        fn open(pathname: *const i8, flags: i32, ...) -> i32;
         fn close(fd: i32) -> i32;
     }
 
