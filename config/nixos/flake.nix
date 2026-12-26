@@ -40,6 +40,14 @@
         aid = nixpkgs.legacyPackages.${system}.callPackage ./aid-package.nix { };
         vm = self.nixosConfigurations.vm.config.system.build.vm;
         default = self.packages.${system}.vm;
+
+        # Installs an app from Flathub in a VM; needs the internet.
+        store-test =
+          (nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/store.nix).driver;
       };
+
+      # Logs in and opens every everyday app: nix flake check ./config/nixos
+      checks.${system}.desktop =
+        nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/desktop.nix;
     };
 }

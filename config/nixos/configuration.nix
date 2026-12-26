@@ -6,11 +6,12 @@ let
   # Your login name. Change it here before installing.
   username = "me";
 
-  # COSMIC pins Firefox to the dock by default; pin the apps installed here.
+  # The apps pinned to the dock for a new user.
   dockFavorites = pkgs.writeTextDir "share/cosmic/com.system76.CosmicAppList/v1/favorites" ''
     [
-        "librewolf",
+        "firefox",
         "thunderbird",
+        "org.gnome.Calendar",
         "com.system76.CosmicFiles",
         "com.system76.CosmicEdit",
         "com.system76.CosmicTerm",
@@ -45,11 +46,11 @@ in
   # No password is stored in this repository; INSTALL.md sets it with `passwd`.
   users.users.${username} = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "networkmanager" "video" "audio" ];
+    extraGroups = [ "wheel" "networkmanager" "video" "audio" "scanner" "lp" ];
   };
   security.sudo-rs.enable = true;
 
-  # ── Sound, network, Bluetooth, printing ────────────────────────────────────
+  # ── Sound, network, Bluetooth, printing, scanning ──────────────────────────
   services.pipewire = {
     enable = true;
     alsa.enable = true;
@@ -59,8 +60,14 @@ in
   networking.networkmanager.enable = true;
   hardware.bluetooth.enable = true;
   services.printing.enable = true;
+  programs.system-config-printer.enable = true; # COSMIC has no printer settings yet
+  services.ipp-usb.enable = true; # driverless USB printers and scanners
+  hardware.sane = {
+    enable = true;
+    extraBackends = [ pkgs.sane-airscan ]; # driverless network scanners
+  };
   services.avahi = {
-    enable = true; # finds network printers
+    enable = true; # finds network printers and scanners
     nssmdns4 = true;
     openFirewall = true;
   };
@@ -86,6 +93,26 @@ in
     };
   };
 
+  # Firefox is the default because LibreWolf blocks streaming video and breaks
+  # some sites. LibreWolf stays for private browsing.
+  programs.firefox = {
+    enable = true;
+    policies = {
+      DisableTelemetry = true;
+      DisableFirefoxStudies = true;
+    };
+  };
+  xdg.mime.defaultApplications = {
+    "text/html" = "firefox.desktop";
+    "x-scheme-handler/http" = "firefox.desktop";
+    "x-scheme-handler/https" = "firefox.desktop";
+    "x-scheme-handler/mailto" = "thunderbird.desktop";
+  };
+
+  # Stores the calendars that GNOME Calendar shows.
+  services.gnome.evolution-data-server.enable = true;
+
+  # tests/desktop.nix opens each everyday app; add new ones there too.
   environment.systemPackages = with pkgs; [
     (lib.hiPrio dockFavorites)
 
@@ -93,6 +120,11 @@ in
     librewolf
     thunderbird
     libreoffice
+    gnome-calendar
+    gnome-calculator
+    shotwell # photo library
+    keepassxc # password manager, works offline
+    simple-scan
 
     # Rust-first command line
     uutils-coreutils-noprefix
