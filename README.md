@@ -18,7 +18,7 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 | **End-to-End Safety Pipeline (`aid-core`)** | **`PIPELINE_SELFTEST=PASS`** (HTML mail sanitized, outbound masked, secrets blocked, `bash` rejected, cron pending-only, inbound redacted, SSRF blocked, AT-SPI blocked-app check) |
 | **T2 Kernel Extractor (`scripts/extract-kernel.py`)** | Verified `--mode lab` (60 modules, **0 `nvme`**) & `--mode full` (69 modules incl. `nvme`, `dm-crypt`, `btrfs`) |
 | **Bootable Safe Lab USB (`scripts/pack-lab-usb.sh`)** | Generates ~40 MB `dist/usb/` (`EFI/BOOT/BOOTX64.EFI`, `vmlinuz`, `initrd.img`, zero `nvme`) |
-| **Everyday Desktop (`config/nixos`)** | Builds from a pinned NixOS 26.11 and boots in QEMU to a COSMIC desktop with browser, mail, office, app store, sound and printing. Try it with `nix run ./config/nixos#vm`; install steps in [INSTALL.md](config/nixos/INSTALL.md) |
+| **Everyday Desktop (`config/nixos`)** | Builds from a pinned NixOS 26.11 and boots in QEMU to a COSMIC desktop with browser, mail, calendar, office, photos, passwords, scanning and an app store. Try it with `nix run ./config/nixos#vm`; GitHub opens every app on each pull request; install steps in [INSTALL.md](config/nixos/INSTALL.md) |
 | **Pending Real A1990 Hardware** | First USB boot test on A1990, first install of the desktop on A1990, pinned `models.toml` downloads, live native bindings (`llama.cpp` Vulkan, `ort` ONNX, `whisper.cpp`, `AT-SPI`, `moli`, `oo7`/`rage`) |
 
 ---
@@ -64,7 +64,7 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 │   ├── aid-index/                # Opted-in hybrid search + retention TTL pruning
 │   └── aid-cli/                  # Unified `aid` binary & built-in selftests
 ├── config/
-│   ├── nixos/                    # Everyday desktop: flake.nix, configuration.nix, a1990.nix, vm.nix, INSTALL.md
+│   ├── nixos/                    # Everyday desktop: flake.nix, configuration.nix, a1990.nix, vm.nix, tests/, INSTALL.md
 │   ├── nftables/                 # Default-deny outbound egress rules for `aid`
 │   ├── systemd/                  # rustguard.service, mail-sync & restic timers
 │   ├── kiri/                     # Ephemeral moli-compose.yml container manifest

@@ -49,7 +49,7 @@
         machine.wait_until_succeeds(as_me("lswt --json"), timeout=300)
 
 
-    def opens_window(entry, app_id, timeout=300):
+    def opens_window(entry, app_id, timeout=120):
         """Starts a launcher entry, says whether its window appeared, closes it."""
         machine.succeed(as_me(
             "systemd-run --user --quiet --unit=app-under-test "
