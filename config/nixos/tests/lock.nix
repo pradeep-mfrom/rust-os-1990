@@ -44,7 +44,18 @@ in
     machine.succeed("systemd-run --on-active=2 systemctl suspend")
     machine.sleep(10)
     unlock("sleep")
+    # DEBUG: which app makes the password box disappear?
+    for entry in ["firefox", "startcenter", "org.gnome.Shotwell", "org.keepassxc.KeePassXC",
+                  "org.gnome.DejaDup", "com.system76.CosmicFiles", "com.system76.CosmicTerm",
+                  "com.system76.CosmicStore", "com.system76.CosmicSettings"]:
+        print("OPENED", entry, opens_window(entry, entry, timeout=40))
+        machine.succeed(f"loginctl lock-session {session_id}")
+        machine.sleep(6)
+        machine.screenshot("after-" + entry)
+        machine.send_chars("test\n", delay=0.2)
+        machine.sleep(6)
+    machine.sleep(400)
     machine.succeed(f"loginctl lock-session {session_id}")
-    unlock("again")
+    unlock("waited")
   '';
 }
