@@ -86,6 +86,17 @@ in
         assert "SANDBOX_SELFTEST=PASS" in result, result
         machine.succeed("rm /models/allowed.txt /tmp/forbidden-secret.txt")
 
+    # DEBUG
+    session_id = machine.succeed("loginctl --no-legend | awk '$3 == \"me\" && $4 != \"-\" {print $1}'").split()[0]
+    for turn in ("one", "two"):
+        machine.succeed(f"loginctl lock-session {session_id}")
+        machine.sleep(10)
+        machine.screenshot(f"lock-{turn}-1")
+        machine.send_chars("test\n", delay=0.2)
+        machine.sleep(10)
+        machine.screenshot(f"lock-{turn}-2")
+    print(machine.execute("free -m; journalctl -b --no-pager -o short-monotonic | grep -i 'greeter\|cosmic-comp' | tail -60")[1])
+
     with subtest("Nothing in the background is broken"):
         broken = machine.succeed("systemctl --failed --plain --no-legend | grep -v flathub.service || true")
         assert broken.strip() == "", broken
