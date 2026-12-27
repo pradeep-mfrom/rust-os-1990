@@ -11,25 +11,6 @@ index 9ad6158..c3e0d77 100644
          zoom::ZoomState,
      },
      utils::{prelude::*, quirks::workspace_overview_is_open},
-diff --git a/src/lib.rs b/src/lib.rs
-index f88cf75..57a9ed8 100644
---- a/src/lib.rs
-+++ b/src/lib.rs
-@@ -206,8 +206,12 @@ pub fn run(hooks: crate::hooks::Hooks) -> Result<(), Box<dyn Error>> {
-         }
- 
-         // trigger routines
--        let clients = state.common.shell.write().update_animations();
--        {
-+        // twice, so that windows letting go of their new size start moving right away
-+        for _ in 0..2 {
-+            let clients = state.common.shell.write().update_animations();
-+            if clients.is_empty() {
-+                break;
-+            }
-             let dh = state.common.display_handle.clone();
-             for client in clients.values() {
-                 client_compositor_state(client).blocker_cleared(state, &dh);
 diff --git a/src/shell/focus/order.rs b/src/shell/focus/order.rs
 index 937fa31..acf8260 100644
 --- a/src/shell/focus/order.rs
@@ -173,7 +154,7 @@ index da54445..ac58db5 100644
                  Animation::Shake { .. } => SHAKE_ANIMATION_DURATION,
                  _ => MINIMIZE_ANIMATION_DURATION,
 diff --git a/src/shell/layout/tiling/mod.rs b/src/shell/layout/tiling/mod.rs
-index 12f7e40..86d19e4 100644
+index 12f7e40..8482d9e 100644
 --- a/src/shell/layout/tiling/mod.rs
 +++ b/src/shell/layout/tiling/mod.rs
 @@ -42,7 +42,7 @@ use cosmic_settings_config::shortcuts::action::{FocusDirection, ResizeDirection}
@@ -196,6 +177,20 @@ index 12f7e40..86d19e4 100644
  pub const MINIMIZE_ANIMATION_DURATION: Duration = Duration::from_millis(320);
  pub const MOUSE_ANIMATION_DELAY: Duration = Duration::from_millis(150);
  pub const INITIAL_MOUSE_ANIMATION_DELAY: Duration = Duration::from_millis(500);
+@@ -2356,10 +2358,10 @@ impl TilingLayout {
+         let mut ready_trees = 0;
+         for (_, _, blocker) in self.queue.trees.iter().skip(1) {
+             if let Some(blocker) = blocker.as_ref() {
+-                if blocker.is_processed() {
+-                    ready_trees += 1;
+-                }
+                 if blocker.is_ready() {
++                    // Waiting for every window to redraw would show the first ones at
++                    // their new size before they start to move.
++                    ready_trees += 1;
+                     clients.extend(blocker.clients());
+                     continue;
+                 }
 @@ -3946,7 +3948,7 @@ impl TilingLayout {
                  let percentage = since / total;
                  debug_assert!(!percentage.is_nan());
