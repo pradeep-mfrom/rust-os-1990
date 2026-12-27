@@ -369,12 +369,14 @@ def main():
     updated.switch_off()
 
     older = Machine("older", stick=False)
-    # In the boot menu: hold it open, then go to the entry of the first install.
+    # The boot menu, from top to bottom: the bad update, the first install, its
+    # radeon-off entry, firmware settings. Going down until the end holds it open.
     for _ in range(40):
         older.press("down")
         time.sleep(0.25)
-        if older.shots == 0 and _ == 25:
-            older.screenshot("boot-menu")
+    older.press("up")
+    older.press("up")
+    older.screenshot("boot-menu")
     older.press("ret")
     older.unlock()
     older.wait_for_shell()
