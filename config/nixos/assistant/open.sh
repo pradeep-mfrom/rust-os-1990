@@ -1,7 +1,7 @@
 # Opens the assistant: gets the model the first time, starts it, shows the window,
 # and stops the model again when the window closes, so it uses no memory.
 
-trap 'systemctl stop a1990-model a1990-chat' EXIT
+trap 'systemctl stop a1990-chat' EXIT
 
 if [ ! -f "$A1990_MODEL" ]; then
   zenity --question --title Assistant --width 440 --ok-label Download \

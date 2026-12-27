@@ -286,6 +286,8 @@ def main():
 
     step("The installer window opens")
     stick.wait_until("pgrep -u live -f cosmic-panel", 600)
+    # The panel starts a moment before the session tells systemd which display to use.
+    stick.wait_until("systemctl --user --machine live@ show-environment | grep -q ^WAYLAND_DISPLAY=", 120)
     stick.succeed("systemd-run --quiet --user --machine live@ bash -lc a1990-install-window")
     stick.wait_until("pgrep -u live zenity", 60)
     time.sleep(10)

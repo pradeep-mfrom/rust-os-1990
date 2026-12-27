@@ -101,7 +101,10 @@ in
 
   systemd.services.a1990-model = {
     description = "Language model for the assistant";
-    unitConfig.ConditionPathExists = model.path;
+    unitConfig = {
+      ConditionPathExists = model.path;
+      StopWhenUnneeded = true; # ends with the chat page
+    };
     serviceConfig = confined // {
       ExecStart = lib.concatStringsSep " " [
         (lib.getExe' pkgs.llama-cpp "llama-server")
@@ -130,10 +133,10 @@ in
     };
   };
 
-  # Whoever sits at the Mac may start and stop these three without a password.
+  # Whoever sits at the Mac may start and stop these without a password.
   security.polkit.extraConfig = ''
     polkit.addRule(function(action, subject) {
-      var units = ["a1990-model-download.service", "a1990-model.service", "a1990-chat.service"];
+      var units = ["a1990-model-download.service", "a1990-chat.service"];
       if (action.id == "org.freedesktop.systemd1.manage-units" &&
           units.indexOf(action.lookup("unit")) >= 0 &&
           ["start", "stop"].indexOf(action.lookup("verb")) >= 0 &&

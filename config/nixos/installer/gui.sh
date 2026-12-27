@@ -64,7 +64,7 @@ if [ "$result" = 0 ]; then
   if zenity --question --title "$TITLE" --width 480 --ok-label "Restart now" --cancel-label "Later" \
     --text "<b>Linux is installed.</b>
 
-To start it, hold <b>Option (⌥)</b> while the Mac starts and pick <b>EFI Boot</b>. macOS is still there under its own name."; then
+To start it, hold <b>Option</b> while the Mac starts and pick <b>EFI Boot</b>. macOS is still there under its own name."; then
     systemctl reboot
   fi
 else
