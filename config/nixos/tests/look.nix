@@ -29,6 +29,20 @@ in
     machine.sleep(25)
     picture("empty")
 
+    # DEBUG: how often does the gap above the top bar show old memory?
+    launch("org.gnome.Calculator")
+    for n in range(12):
+        machine.execute("pkill -u me -f bin/cosmic-panel")
+        machine.sleep(9)
+        machine.screenshot(f"restart-{n:02}")
+    for n in range(6):
+        machine.send_key("meta_l-m")
+        machine.sleep(3)
+        machine.send_key("meta_l-m")
+        machine.sleep(4)
+        machine.screenshot(f"maximise-{n:02}")
+    machine.succeed(as_me("systemctl --user stop app-under-test"))
+
     with subtest("Our colours win over COSMIC's own"):
         machine.succeed("grep -q '#F2BE7A' /run/current-system/sw/share/cosmic/com.system76.CosmicTheme.Dark/v2/accent")
 
