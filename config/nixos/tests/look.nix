@@ -37,7 +37,8 @@ in
     machine.succeed(as_me("mkdir -p ~/Documents/Letters ~/Documents/Recipes ~/Documents/Taxes; cd ~/Documents; touch 'Letter to the landlord.odt' 'Household budget.ods' 'Lease agreement.pdf' 'Things to fix.txt'"))
     launch("com.system76.CosmicFiles")
     machine.sleep(10)
-    machine.succeed(as_me("systemd-run --user --quiet --unit=second gtk-launch org.gnome.Calculator"))
+    machine.succeed(as_me("systemd-run --user --quiet --unit=second --property=RemainAfterExit=yes gtk-launch org.gnome.Calculator"))
+    machine.sleep(15)
     picture("windows-dark")
 
     machine.succeed(as_me("systemd-run --user --quiet --unit=menu cosmic-app-library"))
@@ -53,8 +54,9 @@ in
     machine.sleep(5)
     picture("windows-light")
     machine.succeed(as_me("systemctl --user stop app-under-test"))
-    machine.succeed(as_me("systemd-run --user --quiet --unit=settings gtk-launch com.system76.CosmicSettings"))
-    machine.sleep(10)
+    machine.succeed(as_me("systemctl --user stop second"))
+    machine.succeed(as_me("systemd-run --user --quiet --unit=settings --property=RemainAfterExit=yes gtk-launch com.system76.CosmicSettings"))
+    machine.sleep(20)
     picture("settings-light")
   '';
 }

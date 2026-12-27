@@ -1,7 +1,7 @@
 # "Painted Edge", the look of the desktop: plain sheets of warm grey paper, and
 # the one you are using shows its blue edge. These are only the defaults of a new
 # account; everything can still be changed in Settings.
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   font = family: ''(family: "${family}", weight: Normal, stretch: Normal, style: Normal)'';
@@ -104,23 +104,34 @@ let
     )
   '';
 
-  # Papirus, plus the names that COSMIC's own apps ask for.
+  # Papirus, plus the names that COSMIC's own apps ask for, and COSMIC's own small
+  # symbols: Papirus draws some of those differently, such as the eye that shows a
+  # password.
   papirus = pkgs.papirus-icon-theme.override { color = "palebrown"; };
   icons = pkgs.runCommand "painted-edge-icons" { } ''
     make() {
       local dir=$out/share/icons/$1
-      mkdir -p $dir/scalable/apps
+      mkdir -p $dir/scalable/apps $dir/scalable/symbols
+      find ${pkgs.cosmic-icons}/share/icons/Cosmic -name '*-symbolic.svg' \
+        -exec ln -sft $dir/scalable/symbols {} +
       cat > $dir/index.theme <<END
     [Icon Theme]
     Name=$1
     Comment=Papirus with paper folders
     Inherits=$2,Cosmic,hicolor
-    Directories=scalable/apps
+    Directories=scalable/apps,scalable/symbols
 
     [scalable/apps]
     Context=Applications
     Size=64
     MinSize=16
+    MaxSize=512
+    Type=Scalable
+
+    [scalable/symbols]
+    Context=Actions
+    Size=16
+    MinSize=8
     MaxSize=512
     Type=Scalable
     END
@@ -187,7 +198,39 @@ in
 {
   fonts.packages = [ pkgs.hanken-grotesk pkgs.commit-mono ];
 
-  environment.systemPackages = map lib.hiPrio defaults ++ [ icons papirus ];
+  environment.systemPackages = map lib.hiPrio defaults ++ [ icons papirus wallpaper ];
+
+  # The sign-in screen shows each person's own look. Its helper is a system service
+  # and would not find the defaults above by itself.
+  systemd.services.cosmic-greeter-daemon.environment.XDG_DATA_DIRS = "/run/current-system/sw/share";
+
+  # It takes the wallpaper from what the desktop last showed, so a new account
+  # needs a first entry. The desktop replaces it at every sign-in.
+  environment.pathsToLink = [ "/share/backgrounds" ];
+  systemd.tmpfiles.settings.first-wallpaper = lib.mkMerge (
+    lib.mapAttrsToList (
+      _: user:
+      let
+        own = { user = user.name; group = user.group; };
+        state = "${user.home}/.local/state";
+        shown = screen: ''("${screen}", Path("/run/current-system/sw/share/backgrounds/painted-edge/dark.png"))'';
+      in
+      lib.genAttrs [
+        "${user.home}/.local"
+        state
+        "${state}/cosmic"
+        "${state}/cosmic/com.system76.CosmicBackground"
+        "${state}/cosmic/com.system76.CosmicBackground/v1"
+      ] (_: { d = own // { mode = "0755"; }; })
+      // {
+        "${state}/cosmic/com.system76.CosmicBackground/v1/wallpapers".f = own // {
+          mode = "0644";
+          # The MacBook's own screen, and the one of a virtual machine.
+          argument = "[${shown "eDP-1"}, ${shown "Virtual-1"}]";
+        };
+      }
+    ) (lib.filterAttrs (_: user: user.isNormalUser) config.users.users)
+  );
 
   programs.dconf = {
     enable = true;
