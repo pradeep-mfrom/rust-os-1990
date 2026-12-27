@@ -360,13 +360,15 @@ mod tests {
                           data: {\"choices\":[{\"delta\":{\"content\":\"To: [EMA\"}}]}\n\n\
                           data: {\"choices\":[{\"delta\":{\"content\":\"IL_001]\\n\\u00e9\"}}]}\n\n\
                           data: [DONE]\n\n";
-            write!(stream, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n").unwrap();
+            let mut answer = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
             for chunk in events.as_bytes().chunks(50) {
-                write!(stream, "{:x}\r\n", chunk.len()).unwrap();
-                stream.write_all(chunk).unwrap();
-                write!(stream, "\r\n").unwrap();
+                write!(answer, "{:x}\r\n", chunk.len()).unwrap();
+                answer.extend_from_slice(chunk);
+                answer.extend_from_slice(b"\r\n");
             }
-            write!(stream, "0\r\n\r\n").unwrap();
+            answer.extend_from_slice(b"0\r\n\r\n");
+            // In one go: the reader may hang up as soon as it has seen [DONE].
+            stream.write_all(&answer).unwrap();
             String::from_utf8(seen).unwrap()
         });
 
