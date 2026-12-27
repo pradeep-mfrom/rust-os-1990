@@ -1,0 +1,31 @@
+// A plain window for the assistant's chat page. Links and other sites are not
+// followed, and nothing is saved.
+import Gtk from "gi://Gtk?version=4.0";
+import WebKit from "gi://WebKit?version=6.0";
+
+const address = ARGV[0];
+const app = new Gtk.Application({ application_id: "org.a1990.Assistant" });
+
+app.connect("activate", () => {
+  if (app.active_window) {
+    app.active_window.present();
+    return;
+  }
+  const view = new WebKit.WebView({ network_session: WebKit.NetworkSession.new_ephemeral() });
+  view.connect("decide-policy", (_view, decision, type) => {
+    if (type === WebKit.PolicyDecisionType.RESPONSE) return false;
+    if (decision.get_navigation_action().get_request().get_uri().startsWith(address)) return false;
+    decision.ignore();
+    return true;
+  });
+  view.load_uri(address);
+  new Gtk.ApplicationWindow({
+    application: app,
+    title: "Assistant",
+    default_width: 820,
+    default_height: 860,
+    child: view,
+  }).present();
+});
+
+app.run([]);

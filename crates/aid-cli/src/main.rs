@@ -22,6 +22,7 @@ fn main() {
         "status" => cmd_status(),
         "guard" => cmd_guard(&args[2..]),
         "guard-proxy" => cmd_guard_proxy(&args[2..]),
+        "chat-server" => cmd_chat_server(&args[2..]),
         "proxy-selftest" => cmd_proxy_selftest(),
         "pipeline-selftest" => cmd_pipeline_selftest(),
         "ipc-selftest" => cmd_ipc_selftest(),
@@ -277,6 +278,17 @@ fn cmd_guard_proxy(rest: &[String]) {
     println!("rustguard loopback inspector listening on http://{addr}");
     if let Err(e) = proxy::serve_loopback_inspector(addr, &mut gw) {
         eprintln!("rustguard proxy error: {e}");
+        process::exit(1);
+    }
+}
+
+fn cmd_chat_server(rest: &[String]) {
+    let [address, model_socket] = rest else {
+        eprintln!("usage: aid chat-server <127.0.0.1:port> <model_socket>");
+        process::exit(1);
+    };
+    if let Err(e) = aid_chat::serve(address, Path::new(model_socket)) {
+        eprintln!("chat-server error: {e}");
         process::exit(1);
     }
 }

@@ -14,6 +14,7 @@ let
         "com.system76.CosmicTerm",
         "com.system76.CosmicStore",
         "org.gnome.DejaDup",
+        "org.a1990.Assistant",
         "com.system76.CosmicSettings",
     ]
   '';
@@ -43,6 +44,7 @@ in
 {
   imports = [
     ./ai-runtime.nix
+    ./assistant.nix
     ./backup.nix
   ];
 

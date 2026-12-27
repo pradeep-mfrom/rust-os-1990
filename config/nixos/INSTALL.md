@@ -1,80 +1,65 @@
-# Installing the everyday desktop on the A1990
+# Linux on the MacBook Pro A1990
 
-This puts the full desktop on the internal disk **next to macOS**. It has been
-tested in a virtual machine only. Nobody has run it on a real A1990 yet, so
-treat the first install as an experiment.
+Everything here has been tested in virtual machines only. Nobody has run it on a
+real A1990 yet, so go in this order: try it from USB first, then decide.
 
-> **Back up the Mac first**, and keep macOS installed. macOS is the only source
-> of Apple firmware updates and the easiest way back if something goes wrong.
+> **Back up the Mac before installing**, and keep macOS. It is the only source of
+> Apple firmware updates and the easiest way back.
 
-## Try it without touching the Mac
+## 1. Make the USB stick
 
-On any Linux computer with Nix:
+You need a stick of 16 GB or more. Everything on it is erased.
 
-```sh
-nix run ./config/nixos#vm
-```
+1. On GitHub, open **Actions → USB image**, pick the newest green run and download
+   **a1990-linux.iso** at the bottom of the page.
+2. Write it with [balenaEtcher](https://etcher.balena.io), or in the macOS Terminal:
 
-Log in as `me` with the password `test`. Delete `a1990-rust-os.qcow2` afterwards
-to forget everything done inside it.
+   ```sh
+   diskutil list external              # find the stick, for example /dev/disk4
+   diskutil unmountDisk /dev/diskN
+   sudo dd if=~/Downloads/a1990-linux.iso of=/dev/rdiskN bs=4m
+   ```
 
-## 1. Test the hardware from a USB stick
+   Check the disk number twice: `dd` erases whatever you name.
 
-Do this before changing the disk. The community live image runs from USB and uses
-the same Apple T2 drivers as this configuration.
+## 2. Let the Mac start from USB
 
-1. Follow the t2linux [pre-install guide](https://wiki.t2linux.org/guides/preinstall/)
-   to allow booting from USB. In Startup Security Utility that means **No Security**
-   and **Allow booting from external or removable media**.
-2. Get the T2 NixOS image from
-   [t2linux/nixos-t2-iso](https://github.com/t2linux/nixos-t2-iso) and write it to
-   a USB stick.
-3. Hold **Option (⌥)** while starting, then pick the orange **EFI Boot** entry.
-4. Check the keyboard, trackpad, screen brightness and sound. Then close the lid
-   for a minute and open it again.
+1. Start the Mac while holding **Command (⌘) + R** and sign in.
+2. Open **Utilities → Startup Security Utility**.
+3. Choose **No Security** and **Allow booting from external or removable media**.
 
-Have a USB-C Ethernet adapter or a USB keyboard nearby if you can. Wi-Fi does not
-work in the installer until Apple's firmware has been loaded.
+## 3. Try it
 
-## 2. Make room in macOS
+1. Plug in the stick, start while holding **Option (⌥)** and pick **EFI Boot**.
+2. The desktop opens by itself. Nothing on the Mac's disk is changed. If the screen
+   locks, the password is `live`.
+3. Open **Hardware check** on the desktop. It lists what works, asks a few
+   questions and saves a report in the home folder. The stick forgets everything
+   when it switches off, so copy the report somewhere or take a photo.
 
-In Disk Utility choose **Partition**, then **+**, then **Add Partition** (not
-"Volume"). Pick any format except APFS, and at least 100 GB. The size cannot be
-changed later.
+Wi-Fi uses Apple's own firmware, which may not be shared, so the stick copies it
+from the macOS on the same Mac. If Wi-Fi is missing, run `sudo apple-firmware` in
+the terminal to see why.
 
-## 3. Install
+If the Mac does not wake from sleep, start again and pick the **radeon-off** entry.
+It switches the Radeon graphics chip off, which has fixed sleep for another owner
+of this model.
 
-Boot the USB stick again and follow the t2linux
-[NixOS guide](https://wiki.t2linux.org/distributions/nixos/installation/) for
-partitioning and getting online. Encrypt the Linux partition with LUKS when you
-create it.
+## 4. Install
 
-> **This is the step that can destroy data.** Only ever format the partition you
-> made in step 2. Leave the ~300 MB EFI partition and the APFS partition alone;
-> mount the EFI partition at `/mnt/boot` without formatting it.
+1. In macOS, open **Disk Utility**, select the internal disk and choose
+   **Partition → + → Add Partition** (not Add Volume). Name it **LINUX**, format
+   **ExFAT**, at least 40 GB and better 100 GB or more. The size cannot be changed
+   later.
+2. Start from the stick again and open **Install on this Mac**.
 
-With the new root mounted at `/mnt`:
+The installer only uses a partition named LINUX, or one it made earlier. It never
+changes the macOS partition or Apple's EFI partition. It needs no internet, and the
+Linux partition is encrypted with your password.
 
-```sh
-git clone https://github.com/pradeep-mfrom/rust-os-1990 /mnt/etc/rust-os
-cd /mnt/etc/rust-os
+Afterwards you may set **Disallow booting from external media** again.
 
-# Describe this Mac's disks, and let the flake see the file.
-nixos-generate-config --root /mnt --show-hardware-config \
-  > config/nixos/hardware-configuration.nix
-git add --force --intent-to-add config/nixos/hardware-configuration.nix
-
-nixos-install --flake ./config/nixos#a1990
-nixos-enter --root /mnt -c 'passwd me'
-```
-
-The login name is `me`. To use another, change `username` in `configuration.nix`
-before installing.
-
-The first install compiles the T2 kernel, which can take hours. It also downloads
-the Wi-Fi firmware from Apple.
-
-## 4. Everyday use
+## 5. Everyday use
 
 | To | Do this |
 | :--- | :--- |
@@ -84,9 +69,24 @@ the Wi-Fi firmware from Apple.
 | Watch streaming video | Use **Firefox** (LibreWolf blocks it by default) |
 | Add a printer | Open **Print Settings** |
 | Scan a page | Open **Document Scanner** |
-| Update the system | `cd /etc/rust-os/config/nixos && sudo nix flake update && sudo nixos-rebuild switch --flake .#a1990` |
+| Back up | Open **Backups**, pick a USB drive or a cloud account, then turn on automatic backups |
+| Ask the offline assistant | Open **Assistant**; the first time it downloads a 2.7 GB model |
+| Update the system | Nothing: it updates weekly while charging and tells you when to restart. To do it now: `sudo a1990-update` |
 | Undo a bad update | Pick an older entry in the boot menu |
 | Fix a Mac that won't wake from sleep | Pick the **radeon-off** entry in the boot menu |
 
-`radeon-off` also turns off anything that needs the Radeon, including GPU
-acceleration for local AI.
+`radeon-off` also turns off anything that needs the Radeon chip.
+
+Updates come from this repository's `updates` branch, which GitHub moves forward
+only after the desktop tests pass. A new Apple kernel is the exception: it takes
+hours to compile, so it waits until you run `sudo a1990-update --with-kernel`.
+
+## For development
+
+| To | Run |
+| :--- | :--- |
+| Try the desktop in a VM (login `me`, password `test`) | `nix run ./config/nixos#vm` |
+| Open every app, print, back up and restore, sleep | `nix flake check ./config/nixos` |
+| Install from an image in a VM | `nix run ./config/nixos#usb-test -- image.iso pictures/` |
+| Test the app store or the assistant | `nix run ./config/nixos#store-test`, `#assistant-test` |
+| Build an image without compiling the Apple kernel | `nix build ./config/nixos#usb-quick` |

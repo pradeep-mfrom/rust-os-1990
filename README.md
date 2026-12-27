@@ -10,7 +10,7 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 
 | Area | Status |
 | :--- | :--- |
-| **Pure-Rust Workspace (12 crates, 0 external deps)** | **34/34 unit tests passing, 0 warnings** (`cargo test`) |
+| **Pure-Rust Workspace (13 crates, 0 external deps)** | **44/44 unit tests passing, 0 warnings** (`cargo test`) |
 | **Live QEMU Boot (`7.3.4-2-t2-noble`)** | Boots in **2.33s** (`EXIT_CODE: 0`) |
 | **Live Kernel Sandbox (`aid-sandbox`)** | **`SANDBOX_SELFTEST=PASS`** (`5 namespaces`, `NO_NEW_PRIVS`, `seccomp-bpf`, `Landlock` RO `/models`, RW `/run/aid/scratch`, network blocked) |
 | **Live Privacy Proxy (`rustguard`)** | **`PROXY_SELFTEST=PASS`** (`127.0.0.1`, PII masked `200 OK`, secret hard-blocked `403 Forbidden`) |
@@ -18,7 +18,9 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 | **End-to-End Safety Pipeline (`aid-core`)** | **`PIPELINE_SELFTEST=PASS`** (HTML mail sanitized, outbound masked, secrets blocked, `bash` rejected, cron pending-only, inbound redacted, SSRF blocked, AT-SPI blocked-app check) |
 | **T2 Kernel Extractor (`scripts/extract-kernel.py`)** | Verified `--mode lab` (60 modules, **0 `nvme`**) & `--mode full` (69 modules incl. `nvme`, `dm-crypt`, `btrfs`) |
 | **Bootable Safe Lab USB (`scripts/pack-lab-usb.sh`)** | Generates ~40 MB `dist/usb/` (`EFI/BOOT/BOOTX64.EFI`, `vmlinuz`, `initrd.img`, zero `nvme`) |
-| **Everyday Desktop (`config/nixos`)** | Builds from a pinned NixOS 26.11 and boots in QEMU to a COSMIC desktop with browser, mail, calendar, office, photos, passwords, scanning and an app store. Try it with `nix run ./config/nixos#vm`; GitHub opens every app on each pull request; install steps in [INSTALL.md](config/nixos/INSTALL.md) |
+| **Everyday Desktop (`config/nixos`)** | COSMIC desktop on a pinned NixOS 26.11 with browser, mail, calendar, office, photos, passwords, scanning, backups and an app store. GitHub opens every app on each pull request. Try it with `nix run ./config/nixos#vm` |
+| **USB Image & Installer** | GitHub builds a USB image with the Apple T2 kernel, installs from it in a virtual machine next to a pretend macOS, and checks that the Apple partitions are unchanged. Steps in [INSTALL.md](config/nixos/INSTALL.md) |
+| **Offline Assistant (`aid-chat`)** | Chat window with a 4B model that has no network, behind the `rustguard` privacy filter |
 | **Pending Real A1990 Hardware** | First USB boot test on A1990, first install of the desktop on A1990, pinned `models.toml` downloads, live native bindings (`llama.cpp` Vulkan, `ort` ONNX, `whisper.cpp`, `AT-SPI`, `moli`, `oo7`/`rage`) |
 
 ---
@@ -62,9 +64,10 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 │   ├── aid-ui/                   # AT-SPI semantic ref tree & sensitive-app blocklist
 │   ├── aid-browser/              # Isolated moli contract (no shared cookies, SSRF guard)
 │   ├── aid-index/                # Opted-in hybrid search + retention TTL pruning
+│   ├── aid-chat/                 # Chat page with the privacy filter in front of the local model
 │   └── aid-cli/                  # Unified `aid` binary & built-in selftests
 ├── config/
-│   ├── nixos/                    # Everyday desktop: flake.nix, configuration.nix, a1990.nix, vm.nix, tests/, INSTALL.md
+│   ├── nixos/                    # Everyday desktop: USB image, installer, updates, backups, assistant, tests, INSTALL.md
 │   ├── nftables/                 # Default-deny outbound egress rules for `aid`
 │   ├── systemd/                  # rustguard.service, mail-sync & restic timers
 │   ├── kiri/                     # Ephemeral moli-compose.yml container manifest
@@ -83,7 +86,7 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 ## Quick Start
 
 ```bash
-# 1. Run all 34 unit tests, CLI checks, and lab safety checks
+# 1. Run all 44 unit tests, CLI checks, and lab safety checks
 ./scripts/check-all.sh
 
 # 2. Run built-in selftests

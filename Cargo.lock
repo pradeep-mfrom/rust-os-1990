@@ -7,10 +7,18 @@ name = "aid-browser"
 version = "0.1.0"
 
 [[package]]
+name = "aid-chat"
+version = "0.1.0"
+dependencies = [
+ "rustguard",
+]
+
+[[package]]
 name = "aid-cli"
 version = "0.1.0"
 dependencies = [
  "aid-browser",
+ "aid-chat",
  "aid-core",
  "aid-cron",
  "aid-index",

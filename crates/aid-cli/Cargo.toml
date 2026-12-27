@@ -20,3 +20,4 @@ aid-ui = { path = "../aid-ui" }
 aid-browser = { path = "../aid-browser" }
 aid-index = { path = "../aid-index" }
 aid-llm = { path = "../aid-llm" }
+aid-chat = { path = "../aid-chat" }

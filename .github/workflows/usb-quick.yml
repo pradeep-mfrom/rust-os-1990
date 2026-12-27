@@ -7,7 +7,7 @@ permissions:
 
 concurrency:
   group: usb-quick-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   image:

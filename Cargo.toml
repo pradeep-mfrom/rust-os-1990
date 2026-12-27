@@ -12,6 +12,7 @@ members = [
     "crates/aid-browser",
     "crates/aid-index",
     "crates/aid-llm",
+    "crates/aid-chat",
     "crates/aid-cli",
 ]
 

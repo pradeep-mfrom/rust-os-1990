@@ -241,7 +241,7 @@ fn detect_all(text: &str) -> Vec<(usize, usize, Category)> {
     while i < n {
         if is_boundary_before(bytes, i) {
             for prefix in ["sk-", "ghp_", "AKIA"] {
-                if text[i..].starts_with(prefix) {
+                if bytes[i..].starts_with(prefix.as_bytes()) {
                     let mut j = i + prefix.len();
                     while j < n && is_key_char(bytes[j]) {
                         j += 1;
@@ -279,20 +279,37 @@ fn detect_all(text: &str) -> Vec<(usize, usize, Category)> {
         i += 1;
     }
 
-    // 3. Phone (XXX-XXX-XXXX or (XXX) XXX-XXXX)
+    // 3. Phone: international (+91 98765 43210) or a ten-digit national number,
+    //    also with a leading 0 or 1, written with spaces, dots, dashes or brackets
     i = 0;
-    while i + 12 <= n {
-        if is_boundary_before(bytes, i)
-            && is_boundary_after(bytes, i + 12)
-            && is_digits(&bytes[i..i + 3])
-            && bytes[i + 3] == b'-'
-            && is_digits(&bytes[i + 4..i + 7])
-            && bytes[i + 7] == b'-'
-            && is_digits(&bytes[i + 8..i + 12])
-        {
-            found.push((i, i + 12, Category::Phone));
-            i += 12;
-            continue;
+    while i < n {
+        if is_boundary_before(bytes, i) && matches!(bytes[i], b'+' | b'(' | b'0'..=b'9') {
+            let mut j = i + usize::from(bytes[i] == b'+');
+            let mut end = j;
+            let mut digits = Vec::new();
+            let mut gap = 0;
+            while j < n && gap <= 2 {
+                match bytes[j] {
+                    digit @ b'0'..=b'9' => {
+                        digits.push(digit);
+                        end = j + 1;
+                        gap = 0;
+                    }
+                    b' ' | b'-' | b'.' | b'(' | b')' => gap += 1,
+                    _ => break,
+                }
+                j += 1;
+            }
+            let is_phone = match (bytes[i], digits.len()) {
+                (b'+', 8..=15) | (_, 10) => true,
+                (_, 11) => matches!(digits[0], b'0' | b'1'),
+                _ => false,
+            };
+            if is_phone && is_boundary_after(bytes, end) {
+                found.push((i, end, Category::Phone));
+                i = end;
+                continue;
+            }
         }
         i += 1;
     }
@@ -421,6 +438,34 @@ fn is_boundary_after(b: &[u8], i: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_phone_numbers_from_other_countries() {
+        for phone in [
+            "+91 98765 43210",
+            "9876543210",
+            "098765 43210",
+            "(555) 123-4567",
+            "+49 (0)30 123456",
+            "1-555-123-4567",
+        ] {
+            let mut gw = PrivacyGateway::new(PrivacyMode::Maximum);
+            let res = gw.inspect_outbound(&format!("Call {phone}, please"));
+            assert_eq!(res.text, "Call [PHONE_001], please");
+        }
+        let mut gw = PrivacyGateway::new(PrivacyMode::Maximum);
+        for text in ["12.50 for 3 apples", "2026-12-27", "born 1990, moved 2015"] {
+            assert_eq!(gw.inspect_outbound(text).text, text);
+        }
+    }
+
+    #[test]
+    fn copes_with_any_script() {
+        let mut gw = PrivacyGateway::new(PrivacyMode::Maximum);
+        let res = gw.inspect_outbound("नमस्ते é 😀 passport é, mail zoë@example.com");
+        assert!(res.text.starts_with("नमस्ते é 😀 passport é, mail zo"));
+        assert!(!res.blocked);
+    }
 
     #[test]
     fn masks_email_phone_ssn_passport_and_restores_only_when_approved() {

@@ -92,6 +92,10 @@
         # Installs an app from Flathub in a VM; needs the internet.
         store-test =
           (nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/store.nix).driver;
+
+        # Downloads the assistant's model in a VM and talks to it; needs the internet.
+        assistant-test =
+          (nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/assistant.nix).driver;
       };
 
       # Logs in and opens every everyday app: nix flake check ./config/nixos

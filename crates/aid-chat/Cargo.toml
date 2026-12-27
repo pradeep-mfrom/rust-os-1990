@@ -1,0 +1,8 @@
+[package]
+name = "aid-chat"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustguard = { path = "../rustguard" }

@@ -1,6 +1,5 @@
 # The locked-down home for local AI: an `aid` user that cannot reach the network,
-# a RAM-only scratch folder, and the `aid` command. Model servers are not wired
-# in yet, so nothing here runs in the background.
+# a RAM-only scratch folder, and the `aid` command. assistant.nix runs the model.
 { pkgs, ... }:
 
 let
