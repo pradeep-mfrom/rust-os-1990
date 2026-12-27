@@ -23,6 +23,8 @@ jobs:
         include:
           - name: Every app opens
             target: checks.x86_64-linux.desktop.driver
+          - name: The screen locks and unlocks
+            target: checks.x86_64-linux.lock.driver
           - name: App store installs an app
             target: store-test
           - name: Assistant answers offline

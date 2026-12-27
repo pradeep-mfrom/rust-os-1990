@@ -98,6 +98,10 @@
           (nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/assistant.nix).driver;
       };
 
+      # Locks the screen, sleeps and unlocks it again.
+      checks.${system}.lock =
+        nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/lock.nix;
+
       # Logs in and opens every everyday app: nix flake check ./config/nixos
       checks.${system}.desktop =
         nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/desktop.nix;

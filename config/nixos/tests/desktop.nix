@@ -1,5 +1,5 @@
 # Boots the everyday desktop, logs in through the login screen, opens every app
-# from its launcher entry prints a page, backs up and restores, and sleeps.
+# from its launcher entry prints a page, and backs up and restores.
 let
   session = import ./session.nix;
 in
@@ -9,13 +9,6 @@ in
 
   nodes.machine = {
     imports = [ session.machine ];
-
-    # The virtual machine's devices can't sleep, so it only goes through the
-    # motions: everything that listens for sleep and waking still hears it.
-    systemd.services.systemd-suspend.serviceConfig.ExecStart = [
-      ""
-      "/run/current-system/sw/bin/sleep 5"
-    ];
 
     # A printer that writes PDF files instead of using paper.
     services.printing.cups-pdf.enable = true;
@@ -92,15 +85,6 @@ in
         result = machine.succeed("runuser -u aid -- aid sandbox-selftest 2>&1")
         assert "SANDBOX_SELFTEST=PASS" in result, result
         machine.succeed("rm /models/allowed.txt /tmp/forbidden-secret.txt")
-
-    with subtest("The screen locks when the Mac sleeps"):
-        machine.succeed("systemd-run --on-active=2 systemctl suspend")
-        machine.sleep(20)
-        machine.send_key("shift")
-        machine.sleep(5)
-        machine.screenshot("locked-after-sleep")
-        machine.wait_for_text("Password", timeout=120)
-        machine.succeed("pgrep -u me -f cosmic-panel")
 
     with subtest("Nothing in the background is broken"):
         broken = machine.succeed("systemctl --failed --plain --no-legend | grep -v flathub.service || true")
