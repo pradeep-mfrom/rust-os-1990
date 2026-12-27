@@ -46,7 +46,7 @@ let
     desktopName = "Assistant";
     comment = "Ask an offline language model";
     exec = lib.getExe open;
-    icon = "help-faq";
+    icon = "org.a1990.Assistant";
     categories = [ "Utility" ];
   };
 

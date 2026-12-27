@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2880" height="1800" viewBox="0 0 1440 900">
+  <defs>
+    <linearGradient id="table" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A1918"/><stop offset="1" stop-color="#121110"/>
+    </linearGradient>
+    <linearGradient id="paper" gradientUnits="userSpaceOnUse" x1="-1300" y1="-800" x2="0" y2="0">
+      <stop offset="0" stop-color="#474340"/><stop offset="1" stop-color="#35322F"/>
+    </linearGradient>
+    <radialGradient id="lamp" gradientUnits="userSpaceOnUse" cx="250" cy="-60" r="1050">
+      <stop offset="0" stop-color="#E9B878" stop-opacity=".13"/><stop offset="1" stop-color="#E9B878" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="far" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="46"/></filter>
+    <filter id="near" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".55 .7" numOctaves="3" seed="7"/>
+      <feColorMatrix values="0 0 0 0 .96  0 0 0 0 .96  0 0 0 0 .96  .9 .5 0 0 -.62"/>
+    </filter>
+    <path id="sheet" d="M-2200 -1500 H-34 a34 34 0 0 1 34 34 V-34 a34 34 0 0 1 -34 34 H-2200 Z"/>
+  </defs>
+  <rect width="1440" height="900" fill="url(#table)"/>
+  <g transform="translate(1560 1060) rotate(-17)">
+    <use href="#sheet" transform="translate(3 38)" fill="#000000" opacity=".55" filter="url(#far)"/>
+    <use href="#sheet" transform="translate(3 18)" fill="#000000" opacity=".55" filter="url(#near)"/>
+    <use href="#sheet" transform="translate(.5 3)" fill="#6A6560"/>
+    <use href="#sheet" fill="url(#paper)"/>
+  </g>
+  <g transform="translate(1330 230) rotate(-17)">
+    <use href="#sheet" transform="translate(3 38)" fill="#000000" opacity=".55" filter="url(#far)"/>
+    <use href="#sheet" transform="translate(3 18)" fill="#000000" opacity=".55" filter="url(#near)"/>
+    <use href="#sheet" transform="translate(1.6 6)" fill="#5B6FAF"/>
+    <use href="#sheet" fill="url(#paper)"/>
+  </g>
+  <rect width="1440" height="900" fill="url(#lamp)"/>
+  <rect width="1440" height="900" filter="url(#grain)" opacity=".09"/>
+</svg>

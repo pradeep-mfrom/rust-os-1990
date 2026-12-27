@@ -46,6 +46,7 @@ in
     ./ai-runtime.nix
     ./assistant.nix
     ./backup.nix
+    ./look/look.nix
   ];
 
   networking.hostName = "a1990-rust-os";

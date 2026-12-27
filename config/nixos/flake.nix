@@ -102,6 +102,9 @@
         # Logs in and opens every everyday app: nix flake check ./config/nixos
         desktop = nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/desktop.nix;
 
+        # Pictures of the look, and a check that new accounts get it.
+        look = nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/look.nix;
+
         # Locks the screen, sleeps and unlocks it again.
         lock = nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/lock.nix;
       };
