@@ -35,6 +35,10 @@ in
         machine.wait_until_succeeds("curl -sf http://127.0.0.1:7799/ready", timeout=300)
         machine.sleep(5)
         machine.send_chars("What is the capital of France? Answer in one word.\n", delay=0.05)
+        machine.sleep(2)
+        machine.screenshot("window")
+        # Fill the screen: the leaves in the wallpaper confuse the text recognition.
+        machine.send_key("meta_l-m")
         machine.wait_for_text("Paris", timeout=300)
         machine.screenshot("answer")
 

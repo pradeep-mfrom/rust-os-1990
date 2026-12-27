@@ -32,8 +32,12 @@ in
     with subtest("Our colours win over COSMIC's own"):
         machine.succeed("grep -q '#F2BE7A' /run/current-system/sw/share/cosmic/com.system76.CosmicTheme.Dark/v2/accent")
 
+    with subtest("The bars use our settings"):
+        machine.fail("journalctl --boot | grep 'Falling back to default panel configuration'")
+
     with subtest("Fonts and icons are installed"):
         assert "Red Hat Text" in machine.succeed("fc-match 'Red Hat Text'")
+        assert "SemiBold" in machine.succeed("fc-match 'Red Hat Text:semibold'")
         assert "Red Hat Mono" in machine.succeed("fc-match 'Red Hat Mono'")
         machine.succeed("test -e /run/current-system/sw/share/icons/Orangery/scalable/apps/com.system76.CosmicFiles.svg")
 

@@ -184,7 +184,42 @@ let
     cp -P $out/share/icons/Orangery/scalable/apps/org.a1990.* $out/share/icons/hicolor/scalable/apps/
   '';
 
-  # A bar at the top and a dock at the bottom, where a Mac has them.
+  # The package leaves out the semi-bold that COSMIC uses for dates and buttons.
+  # Without it those words appear in another font.
+  semibold = pkgs.runCommand "red-hat-text-semibold" {
+    nativeBuildInputs = [ (pkgs.python3.withPackages (python: [ python.fonttools ])) ];
+  } ''
+    mkdir -p $out/share/fonts/truetype
+    export FONT="${pkgs.redhat-official-fonts.src}/fonts/proportional/RedHatText[wght].ttf"
+    python3 ${pkgs.writeText "semibold.py" ''
+      import os
+      from fontTools.ttLib import TTFont
+      from fontTools.varLib.instancer import instantiateVariableFont
+
+      font = instantiateVariableFont(TTFont(os.environ["FONT"]), {"wght": 600})
+      font["OS/2"].usWeightClass = 600
+      names = {
+          1: "Red Hat Text SemiBold",
+          2: "Regular",
+          3: "Red Hat Text SemiBold",
+          4: "Red Hat Text SemiBold",
+          6: "RedHatText-SemiBold",
+          16: "Red Hat Text",
+          17: "SemiBold",
+      }
+      for number, name in names.items():
+          font["name"].setName(name, number, 3, 1, 0x409)
+          font["name"].removeNames(nameID=number, platformID=1)
+      font.save(os.environ["out"] + "/share/fonts/truetype/RedHatText-SemiBold.ttf")
+    ''}
+  '';
+
+  # A bar at the top and a dock at the bottom, where a Mac has them. COSMIC only
+  # looks at these settings when the complete set is there.
+  barDefaults = pkgs.runCommand "cosmic-panel-defaults" { } ''
+    mkdir -p $out/share/cosmic
+    cp -r ${pkgs.cosmic-panel.src}/data/default_schema/. $out/share/cosmic/
+  '';
   bars = {
     Panel = {
       anchor_gap = "true";
@@ -217,7 +252,7 @@ let
   );
 in
 {
-  fonts.packages = [ pkgs.redhat-official-fonts ];
+  fonts.packages = [ pkgs.redhat-official-fonts semibold ];
   # For web pages and programs that only ask for "a plain font".
   fonts.fontconfig.defaultFonts = {
     sansSerif = [ "Noto Sans" ];
@@ -225,7 +260,7 @@ in
     monospace = [ mono ];
   };
 
-  environment.systemPackages = map lib.hiPrio defaults ++ [ icons papirus wallpaper pkgs.adw-gtk3 ];
+  environment.systemPackages = map lib.hiPrio defaults ++ [ icons papirus wallpaper pkgs.adw-gtk3 barDefaults ];
 
   # The sign-in screen shows each person's own look. Its helper is a system service
   # and would not find the defaults above by itself.
