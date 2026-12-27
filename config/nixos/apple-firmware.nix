@@ -76,7 +76,9 @@ let
       fi
 
       # Linux expects other file names than macOS uses.
-      get-wifi "$work/raw/wifi" "$work/wifi"
+      # get-wifi removes every letter of the folder's path from the start of the
+      # names in it, so a random path with a "C" would break "C-4364__s-B2".
+      (cd "$work/raw" && get-wifi wifi/ "$work/wifi")
       rm -rf ${dir}/brcm.new
       mkdir -p ${dir}/brcm.new
       cp -r "$work/wifi/brcm/." ${dir}/brcm.new/
