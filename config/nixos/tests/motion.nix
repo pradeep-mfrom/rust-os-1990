@@ -1,5 +1,5 @@
-# Checks that windows share the screen by themselves, and films them opening,
-# moving and closing.
+# Checks that windows share the screen by themselves, films them opening, moving
+# and closing, and measures idle memory, start-up and shutdown.
 let
   session = import ./session.nix;
 in
@@ -27,11 +27,12 @@ in
             machine.send_monitor_command(
                 f"screendump {machine.out_dir}/film-{name}-{int(now * 1000):04}.ppm"
             )
+            time.sleep(0.015)
 
 
     def open_terminal(name, color):
         """Opens a coloured terminal that keeps writing down how wide it is."""
-        report = f"while sleep 0.2; do stty size > /tmp/{name}; done"
+        report = f"while sleep 0.2; do stty size > /tmp/{name}.new; mv /tmp/{name}.new /tmp/{name}; done"
         machine.succeed(as_me(
             f"systemd-run --user --quiet --unit={name} foot --override=colors-dark.background={color} "
             f"sh -c {shlex.quote(report)}"
@@ -43,7 +44,9 @@ in
 
 
     log_in()
-    machine.sleep(25)
+    machine.sleep(60)
+    machine.log("MEASURE idle memory\n" + machine.succeed("free -m; ps -eo rss,comm --sort=-rss | head -15"))
+    machine.log("MEASURE start\n" + machine.succeed("systemd-analyze; systemd-analyze blame | head -12"))
 
     open_terminal("first", "7a3b2e")
     film("open-first")
@@ -85,5 +88,13 @@ in
         widths = [width(name) for name in ("first", "second")
                   if machine.execute(as_me(f"systemctl --user is-active {name}"))[0] == 0]
         assert widths == [alone], f"{alone} columns alone at first, {widths} now"
+
+    with subtest("Shutting down is quick"):
+        start = time.monotonic()
+        machine.execute("systemctl poweroff", check_return=False)
+        machine.wait_for_shutdown()
+        took = time.monotonic() - start
+        machine.log(f"MEASURE shutdown {took:.1f} s")
+        assert took < 45, f"shutting down took {took:.0f} s"
   '';
 }

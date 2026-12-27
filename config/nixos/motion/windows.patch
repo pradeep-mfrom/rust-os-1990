@@ -11,6 +11,25 @@ index 9ad6158..c3e0d77 100644
          zoom::ZoomState,
      },
      utils::{prelude::*, quirks::workspace_overview_is_open},
+diff --git a/src/lib.rs b/src/lib.rs
+index f88cf75..57a9ed8 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -206,8 +206,12 @@ pub fn run(hooks: crate::hooks::Hooks) -> Result<(), Box<dyn Error>> {
+         }
+ 
+         // trigger routines
+-        let clients = state.common.shell.write().update_animations();
+-        {
++        // twice, so that windows letting go of their new size start moving right away
++        for _ in 0..2 {
++            let clients = state.common.shell.write().update_animations();
++            if clients.is_empty() {
++                break;
++            }
+             let dh = state.common.display_handle.clone();
+             for client in clients.values() {
+                 client_compositor_state(client).blocker_cleared(state, &dh);
 diff --git a/src/shell/focus/order.rs b/src/shell/focus/order.rs
 index 937fa31..acf8260 100644
 --- a/src/shell/focus/order.rs

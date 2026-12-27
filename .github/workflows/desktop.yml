@@ -95,7 +95,7 @@ jobs:
       - name: DEBUG pictures in the log
         if: always()
         run: |
-          nix shell nixpkgs#imagemagick -c bash -c 'for f in screenshots/*.png; do echo "PIC $(basename "$f") $(magick "$f" -resize 70% -quality 75 jpg:- | base64 -w0)"; done; for f in screenshots/film*.jpg; do [ -e "$f" ] && echo "PIC $(basename "$f") $(magick "$f" -quality 60 jpg:- | base64 -w0)"; done; true'
+          nix shell nixpkgs#imagemagick -c bash -c 'for f in screenshots/*.png; do echo "PIC $(basename "$f") $(magick "$f" -resize 70% -quality 75 jpg:- | base64 -w0)"; done; for f in screenshots/film*.jpg; do [ -e "$f" ] && echo "PIC $(basename "$f" .jpg).png $(magick "$f" -quality 60 jpg:- | base64 -w0)"; done; true'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
