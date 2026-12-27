@@ -14,6 +14,7 @@ let
       pkgs.gnutar
       pkgs.gzip
       pkgs.kmod
+      pkgs.systemd
       pkgs.util-linux
       (pkgs.callPackage "${nixos-hardware}/apple/t2/pkgs/brcm-firmware/get-firmware.nix" { })
     ];
@@ -30,6 +31,9 @@ let
       }
       trap cleanup EXIT
       mkdir "$work/mnt" "$work/raw"
+
+      # At startup the internal disk may still be on its way.
+      udevadm settle --timeout 30 || true
 
       # macOS keeps the files on its system volume, one of several in the container.
       from_macos() {
@@ -73,13 +77,14 @@ let
 
       # Linux expects other file names than macOS uses.
       get-wifi "$work/raw/wifi" "$work/wifi"
-      if [ -d "$work/raw/bluetooth" ]; then
-        get-bluetooth "$work/raw/bluetooth" "$work/bluetooth"
-      fi
+      rm -rf ${dir}/brcm.new
       mkdir -p ${dir}/brcm.new
-      cp "$work"/wifi/brcm/* ${dir}/brcm.new/
-      if [ -d "$work/bluetooth/brcm" ]; then
-        cp "$work"/bluetooth/brcm/* ${dir}/brcm.new/
+      cp -r "$work/wifi/brcm/." ${dir}/brcm.new/
+      # Trouble with the Bluetooth files must not cost you Wi-Fi.
+      if get-bluetooth "$work/raw/bluetooth" "$work/bluetooth"; then
+        cp -r "$work/bluetooth/brcm/." ${dir}/brcm.new/
+      else
+        echo "No Bluetooth firmware found." >&2
       fi
       rm -rf ${dir}/brcm
       mv ${dir}/brcm.new ${dir}/brcm

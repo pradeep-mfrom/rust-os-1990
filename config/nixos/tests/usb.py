@@ -281,7 +281,10 @@ def main():
         before = fingerprint(EFI), fingerprint(MACOS)
         stick = Machine("stick2", stick=True)
         stick.wait_for_shell()
-        print(stick.wait_until("find /lib/firmware/brcm/ -type f | grep brcmfmac4364b2", 120))
+        try:
+            print(stick.wait_until("find /lib/firmware/brcm/ -type f | grep brcmfmac4364b2", 120))
+        finally:
+            print(stick.run("journalctl --boot --no-pager --unit apple-firmware")[1], flush=True)
     else:
         before = fingerprint(EFI), fingerprint(MACOS)
 
