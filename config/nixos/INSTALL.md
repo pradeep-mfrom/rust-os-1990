@@ -57,6 +57,9 @@ The installer only uses a partition named LINUX, or one it made earlier. It neve
 changes the macOS partition or Apple's EFI partition. It needs no internet, and the
 Linux partition is encrypted with your password.
 
+The first sign-in opens a short setup window. Its first switch is the screen
+reader, which reads the screen aloud; turn it off if you don't need it.
+
 Afterwards you may set **Disallow booting from external media** again.
 
 ## 5. Everyday use
@@ -86,7 +89,7 @@ hours to compile, so it waits until you run `sudo a1990-update --with-kernel`.
 | To | Run |
 | :--- | :--- |
 | Try the desktop in a VM (login `me`, password `test`) | `nix run ./config/nixos#vm` |
-| Open every app, print, back up and restore, sleep | `nix flake check ./config/nixos` |
+| Open every app, print, back up and restore, lock and sleep | `nix flake check ./config/nixos` |
 | Install from an image in a VM | `nix run ./config/nixos#usb-test -- image.iso pictures/` |
 | Test the app store or the assistant | `nix run ./config/nixos#store-test`, `#assistant-test` |
 | Build an image without compiling the Apple kernel | `nix build ./config/nixos#usb-quick` |

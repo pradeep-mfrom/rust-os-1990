@@ -15,34 +15,38 @@ in
       ""
       "/run/current-system/sw/bin/sleep 5"
     ];
-    environment.sessionVariables.RUST_LOG = "info,cosmic_greeter=debug"; # DEBUG
+
+    # Makes the lock screen write down when it locks and unlocks.
+    environment.sessionVariables.RUST_LOG = "warn,cosmic_greeter=info";
   };
 
   testScript = session.script + ''
-    def unlock(name):
-        """Expects the lock screen, and that the password opens it again."""
+    def times(event):
+        return int(machine.succeed(f"journalctl -b -o cat | grep -c 'session {event}$' || true"))
+
+
+    def locks_and_unlocks(name, command):
+        locked, unlocked = times("locked"), times("unlocked")
+        machine.succeed(command)
+        machine.wait_until_succeeds(f"test $(journalctl -b -o cat | grep -c 'session locked$') -gt {locked}", timeout=60)
         machine.sleep(10)
-        machine.screenshot(f"{name}-1")
-        machine.send_key("shift")
-        machine.sleep(3)
-        machine.screenshot(f"{name}-2")
-        machine.send_monitor_command("mouse_move 40 40")
-        machine.sleep(3)
-        machine.screenshot(f"{name}-3")
+        machine.screenshot(name)
+
+        machine.send_chars("wrong\n", delay=0.2)
+        machine.sleep(10)
+        assert times("unlocked") == unlocked, "a wrong password opened the lock screen"
+
         machine.send_chars("test\n", delay=0.2)
-        machine.sleep(8)
-        machine.screenshot(f"{name}-4")
-        print(machine.execute("loginctl list-sessions; journalctl -b --no-pager -o cat -t cosmic-greeter | tail -40; journalctl -b --no-pager -o cat | grep -i 'lock' | tail -40")[1])
+        machine.wait_until_succeeds(f"test $(journalctl -b -o cat | grep -c 'session unlocked$') -gt {unlocked}", timeout=60)
 
 
     log_in()
     machine.sleep(30)
-    session_id = machine.succeed("loginctl --no-legend | awk '$3 == \"me\" && $4 != \"-\" {print $1}'").split()[0]
 
-    machine.succeed("systemd-run --on-active=2 systemctl suspend")
-    machine.sleep(10)
-    unlock("sleep")
-    machine.succeed(f"loginctl lock-session {session_id}")
-    unlock("by-hand")
+    with subtest("Lock by hand"):
+        locks_and_unlocks("locked-by-hand", "loginctl lock-sessions")
+
+    with subtest("Lock by going to sleep"):
+        locks_and_unlocks("locked-by-sleep", "systemctl suspend --no-block")
   '';
 }
