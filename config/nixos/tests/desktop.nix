@@ -9,6 +9,7 @@ in
 
   nodes.machine = {
     imports = [ session.machine ];
+    systemd.services.systemd-suspend.serviceConfig.ExecStart = [ "" "/run/current-system/sw/bin/sleep 5" ]; # DEBUG
 
     # A printer that writes PDF files instead of using paper.
     services.printing.cups-pdf.enable = true;
@@ -88,10 +89,17 @@ in
 
     # DEBUG
     session_id = machine.succeed("loginctl --no-legend | awk '$3 == \"me\" && $4 != \"-\" {print $1}'").split()[0]
-    for turn in ("one", "two"):
-        machine.succeed(f"loginctl lock-session {session_id}")
+    for turn in ("one", "two", "three", "four"):
+        if turn == "four":
+            machine.succeed(f"loginctl lock-session {session_id}")
+        else:
+            machine.succeed("systemd-run --on-active=2 systemctl suspend")
+            machine.sleep(10)
         machine.sleep(10)
         machine.screenshot(f"lock-{turn}-1")
+        machine.send_monitor_command("mouse_move 40 40")
+        machine.sleep(4)
+        machine.screenshot(f"lock-{turn}-1b")
         machine.send_chars("test\n", delay=0.2)
         machine.sleep(10)
         machine.screenshot(f"lock-{turn}-2")

@@ -159,7 +159,8 @@ class Machine:
             self.shell.sendall(f"echo {encoded[i:i + 1000]} >> /tmp/command\n".encode())
         self.shell.sendall(
             b"base64 -d /tmp/command > /tmp/command.sh; bash /tmp/command.sh < /dev/null > /tmp/output 2>&1; "
-            b"echo \"<<$?:$(base64 -w0 /tmp/output)>>\"\n"
+            # Only the end, because the virtual console stalls on very long lines.
+            b"echo \"<<$?:$(tail -c 20000 /tmp/output | base64 -w0)>>\"\n"
         )
         seen = b""
         while not (match := re.search(rb"<<(\d+):([A-Za-z0-9+/=]*)>>", seen)):
@@ -308,9 +309,16 @@ def main():
     # Installing twice covers starting over after a failed attempt.
     for _ in range(2):
         part = stick.succeed("a1990-install list").split("\t")[0]
-        print(stick.succeed(
-            f"echo {shlex.quote(PASSWORD)} | a1990-install run {part} anna 'Anna Example'", 1800
-        )[-3000:])
+        # In the background, so that a failure can show how far it got.
+        stick.succeed(
+            f"rm -f /tmp/result; (echo {shlex.quote(PASSWORD)} | a1990-install run {part} anna 'Anna Example'"
+            "; echo $? > /tmp/result) < /dev/null > /tmp/install.log 2>&1 &"
+        )
+        try:
+            result = stick.wait_until("cat /tmp/result", 1200)
+        finally:
+            print(stick.run("tail -n 40 /tmp/install.log; ps -ef --forest | grep -v '\\[' | tail -n 25; free -m")[1], flush=True)
+        assert result.strip() == "0", "the installer failed"
     stick.switch_off()
     assert (fingerprint(EFI), fingerprint(MACOS)) == before, "an Apple partition changed"
     print("Both Apple partitions are unchanged.")
