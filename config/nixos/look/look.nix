@@ -11,15 +11,31 @@ let
 
   shared = {
     active_hint = "2";
+    # Windows are drawn 4 rounder than radius_s: 24 outside, 20 for what is in them.
     corner_radii = ''
       (
           radius_0: (0.0, 0.0, 0.0, 0.0),
           radius_xs: (8.0, 8.0, 8.0, 8.0),
-          radius_s: (14.0, 14.0, 14.0, 14.0),
-          radius_m: (18.0, 18.0, 18.0, 18.0),
-          radius_l: (26.0, 26.0, 26.0, 26.0),
+          radius_s: (20.0, 20.0, 20.0, 20.0),
+          radius_m: (24.0, 24.0, 24.0, 24.0),
+          radius_l: (32.0, 32.0, 32.0, 32.0),
           radius_xl: (160.0, 160.0, 160.0, 160.0),
       )'';
+    # One scale for every distance: 4, 8, 16, 24, 32, and doubles of those.
+    spacing = ''
+      (
+          space_none: 0,
+          space_xxxs: 4,
+          space_xxs: 8,
+          space_xs: 16,
+          space_s: 16,
+          space_m: 24,
+          space_l: 32,
+          space_xl: 48,
+          space_xxl: 64,
+          space_xxxl: 128,
+      )'';
+    gaps = "(8, 8)";
     font = font sans;
     mono_font = font mono;
     frosted = "Medium";
@@ -224,11 +240,13 @@ let
     Panel = {
       anchor_gap = "true";
       margin = "8";
-      border_radius_override = "Some(14)";
+      border_radius_override = "Some(16)";
+      padding_override = "Some(4)";
     };
     Dock = {
       margin = "8";
-      border_radius_override = "Some(26)";
+      border_radius_override = "Some(32)";
+      padding_override = "Some(8)";
       plugins_center = ''
         Some([
             "com.system76.CosmicPanelLauncherButton",
