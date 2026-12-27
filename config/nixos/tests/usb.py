@@ -181,6 +181,7 @@ class Machine:
                 return output
             time.sleep(3)
         self.screenshot("waited-too-long")
+        print(self.run("journalctl --boot --no-pager --lines 80")[1])
         raise RuntimeError(f"{self.name}: still failing after {timeout} seconds: {command}\n{output}")
 
     def switch_off(self):

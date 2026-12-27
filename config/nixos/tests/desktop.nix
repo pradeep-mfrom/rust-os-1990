@@ -57,9 +57,14 @@ in
         ))
         machine.succeed(as_me("systemd-run --user --quiet --unit=backup deja-dup --backup"))
         machine.wait_for_text("password", timeout=180)
+        machine.sleep(3)
+        machine.send_key("tab")
+        machine.send_chars("correct-horse", delay=0.1)
+        machine.send_key("tab")
+        machine.send_key("tab")
+        machine.send_chars("correct-horse", delay=0.1)
         machine.screenshot("backup-password")
-        machine.send_chars("correct horse\t", delay=0.1)
-        machine.send_chars("correct horse\n", delay=0.1)
+        machine.send_key("ret")
         machine.sleep(20)
         machine.screenshot("backup-running")
         machine.wait_until_succeeds(
@@ -70,7 +75,7 @@ in
 
         machine.succeed("rm -r /home/me/Documents/Letters")
         machine.succeed(
-            "RESTIC_PASSWORD='correct horse' restic --repo /backup restore latest --target /restored "
+            "RESTIC_PASSWORD=correct-horse restic --repo /backup restore latest --target /restored "
             "--include /home/me/Documents/Letters"
         )
         assert "Dear Anna" in machine.succeed("cat /restored/home/me/Documents/Letters/anna.txt")

@@ -69,7 +69,7 @@ Afterwards you may set **Disallow booting from external media** again.
 | Watch streaming video | Use **Firefox** (LibreWolf blocks it by default) |
 | Add a printer | Open **Print Settings** |
 | Scan a page | Open **Document Scanner** |
-| Back up | Open **Backups**, pick a USB drive or a cloud account, then turn on automatic backups |
+| Back up | Open **Backups**, pick a USB drive or a cloud account, turn on **Remember password**, then turn on automatic backups |
 | Ask the offline assistant | Open **Assistant**; the first time it downloads a 2.7 GB model |
 | Update the system | Nothing: it updates weekly while charging and tells you when to restart. To do it now: `sudo a1990-update` |
 | Undo a bad update | Pick an older entry in the boot menu |

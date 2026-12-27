@@ -54,7 +54,7 @@ in
         machine.log(machine.succeed("free -m; systemctl status --no-pager a1990-model | head -12"))
 
     with subtest("Closing the window frees the memory"):
-        machine.succeed("pkill -f assistant/window.js || pkill gjs")
+        machine.succeed("pkill -f '[w]indow.js'")
         machine.wait_until_fails("systemctl is-active a1990-model", timeout=60)
   '';
 }

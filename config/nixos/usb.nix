@@ -17,6 +17,7 @@ in
     makeUsbBootable = true;
     makeBiosBootable = false; # the Mac only starts EFI systems
     storeContents = [ installedSystem ];
+    squashfsCompression = "zstd -Xcompression-level 9"; # the default takes 20 minutes
     appendToMenuLabel = " (USB)";
   };
   image.baseName = lib.mkForce "a1990-linux";
