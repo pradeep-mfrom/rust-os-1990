@@ -197,8 +197,14 @@ let
 in
 {
   fonts.packages = [ pkgs.hanken-grotesk pkgs.commit-mono ];
+  # For web pages and programs that only ask for "a plain font".
+  fonts.fontconfig.defaultFonts = {
+    sansSerif = [ "Noto Sans" ];
+    serif = [ "Noto Serif" ];
+    monospace = [ mono ];
+  };
 
-  environment.systemPackages = map lib.hiPrio defaults ++ [ icons papirus wallpaper ];
+  environment.systemPackages = map lib.hiPrio defaults ++ [ icons papirus wallpaper pkgs.adw-gtk3 ];
 
   # The sign-in screen shows each person's own look. Its helper is a system service
   # and would not find the defaults above by itself.
