@@ -1,66 +1,66 @@
-# "Painted Edge", the look of the desktop: plain sheets of warm grey paper, and
-# the one you are using shows its blue edge. These are only the defaults of a new
-# account; everything can still be changed in Settings.
+# "Orangery", the look of the desktop: a glasshouse of orange trees, where every
+# window is a pane of frosted glass, lit by daylight or by one warm lamp. These are
+# only the defaults of a new account; everything can still be changed in Settings.
 { config, lib, pkgs, ... }:
 
 let
   font = family: ''(family: "${family}", weight: Normal, stretch: Normal, style: Normal)'';
-  sans = "Hanken Grotesk";
-  mono = "CommitMono";
+  sans = "Red Hat Text";
+  mono = "Red Hat Mono";
   some = color: ''Some("${color}FF")'';
 
   shared = {
-    active_hint = "3";
+    active_hint = "2";
     corner_radii = ''
       (
           radius_0: (0.0, 0.0, 0.0, 0.0),
-          radius_xs: (2.0, 2.0, 2.0, 2.0),
-          radius_s: (6.0, 6.0, 6.0, 6.0),
-          radius_m: (8.0, 8.0, 8.0, 8.0),
-          radius_l: (8.0, 8.0, 8.0, 8.0),
-          radius_xl: (8.0, 8.0, 8.0, 8.0),
+          radius_xs: (8.0, 8.0, 8.0, 8.0),
+          radius_s: (14.0, 14.0, 14.0, 14.0),
+          radius_m: (18.0, 18.0, 18.0, 18.0),
+          radius_l: (26.0, 26.0, 26.0, 26.0),
+          radius_xl: (160.0, 160.0, 160.0, 160.0),
       )'';
     font = font sans;
     mono_font = font mono;
-    # Paper is not see-through, and there is no blur for the graphics chip to draw.
-    frosted_applets = "false";
-    frosted_panel = "false";
-    frosted_system_interface = "false";
-    frosted_windows = "false";
+    frosted = "Medium";
+    frosted_applets = "true";
+    frosted_panel = "true";
+    frosted_system_interface = "true";
+    frosted_windows = "true";
   };
 
   themes = {
     Dark = shared // {
-      accent = some "#A9BCF3";
-      window_hint = some "#8BA5F2";
-      bg_color = some "#242221";
-      primary_container_bg = some "#2E2C2A";
-      secondary_container_bg = some "#3B3936";
-      neutral_tint = some "#857E78";
-      text_tint = some "#ECE8E1";
-      success = some "#9CC79A";
-      warning = some "#E3BE6E";
-      destructive = some "#F0A093";
-      icon_theme = ''"Painted-Edge-Dark"'';
+      accent = some "#F2BE7A";
+      window_hint = some "#F2BE7A";
+      bg_color = some "#16211C";
+      primary_container_bg = some "#25302B";
+      secondary_container_bg = some "#303A35";
+      neutral_tint = some "#7F9A88";
+      text_tint = some "#EDF2E8";
+      success = some "#8FCB8A";
+      warning = some "#F0D06A";
+      destructive = some "#F59A84";
+      icon_theme = ''"Orangery-Dark"'';
     };
     Light = shared // {
-      accent = some "#2C4A9E";
-      window_hint = some "#2C4A9E";
-      bg_color = some "#F3F1ED";
-      primary_container_bg = some "#E8E5DF";
-      secondary_container_bg = some "#DDD9D2";
-      neutral_tint = some "#8A8174";
-      text_tint = some "#25221E";
-      success = some "#2F6B3A";
+      accent = some "#1F6A43";
+      window_hint = some "#1F6A43";
+      bg_color = some "#F3F7EF";
+      primary_container_bg = some "#FAFCF8";
+      secondary_container_bg = some "#DEE6DD";
+      neutral_tint = some "#5C7567";
+      text_tint = some "#16251D";
+      success = some "#25713A";
       warning = some "#7A5600";
-      destructive = some "#A3302A";
-      icon_theme = ''"Painted-Edge"'';
+      destructive = some "#AF2F1C";
+      icon_theme = ''"Orangery"'';
     };
   };
 
   # COSMIC works out dozens of shades from a theme. Its own importer does that
   # here, once, so that the look is there from the very first login screen.
-  theme = pkgs.runCommand "painted-edge-theme" { nativeBuildInputs = [ pkgs.cosmic-settings ]; } ''
+  theme = pkgs.runCommand "orangery-theme" { nativeBuildInputs = [ pkgs.cosmic-settings ]; } ''
     export HOME=$PWD XDG_CONFIG_HOME=$PWD/config XDG_RUNTIME_DIR=$PWD
     export XDG_DATA_DIRS=${pkgs.cosmic-settings}/share
     ${lib.concatStrings (lib.mapAttrsToList (mode: values: ''
@@ -77,24 +77,24 @@ let
     '') themes)}
     mkdir -p $out/share/cosmic
     cp -r config/cosmic/com.system76.CosmicTheme.{Dark,Light}{,.Builder} $out/share/cosmic/
-    grep -q '#A9BCF3' $out/share/cosmic/com.system76.CosmicTheme.Dark/v2/accent
-    grep -q '#2C4A9E' $out/share/cosmic/com.system76.CosmicTheme.Light/v2/accent
+    grep -q '#F2BE7A' $out/share/cosmic/com.system76.CosmicTheme.Dark/v2/accent
+    grep -q '#1F6A43' $out/share/cosmic/com.system76.CosmicTheme.Light/v2/accent
   '';
-  overrides = mode: values: pkgs.runCommand "painted-edge-${mode}" { } (
+  overrides = mode: values: pkgs.runCommand "orangery-${mode}" { } (
     "mkdir $out\n" + lib.concatStrings (lib.mapAttrsToList (key: value: ''
       cp ${pkgs.writeText key value} $out/${key}
     '') values)
   );
 
-  wallpaper = pkgs.runCommand "painted-edge-wallpaper" { nativeBuildInputs = [ pkgs.resvg ]; } ''
-    mkdir -p $out/share/backgrounds/painted-edge
-    resvg ${./wallpaper-dark.svg} $out/share/backgrounds/painted-edge/dark.png
-    resvg ${./wallpaper-light.svg} $out/share/backgrounds/painted-edge/light.png
+  wallpaper = pkgs.runCommand "orangery-wallpaper" { nativeBuildInputs = [ pkgs.resvg ]; } ''
+    mkdir -p $out/share/backgrounds/orangery
+    resvg ${./wallpaper-dark.svg} $out/share/backgrounds/orangery/dark.png
+    resvg ${./wallpaper-light.svg} $out/share/backgrounds/orangery/light.png
   '';
   background = mode: ''
     (
         output: "all",
-        source: Path("${wallpaper}/share/backgrounds/painted-edge/${mode}.png"),
+        source: Path("${wallpaper}/share/backgrounds/orangery/${mode}.png"),
         filter_by_theme: false,
         rotation_frequency: 3600,
         transition_duration: 500,
@@ -104,11 +104,48 @@ let
     )
   '';
 
-  # Papirus, plus the names that COSMIC's own apps ask for, and COSMIC's own small
-  # symbols: Papirus draws some of those differently, such as the eye that shows a
-  # password.
-  papirus = pkgs.papirus-icon-theme.override { color = "palebrown"; };
-  icons = pkgs.runCommand "painted-edge-icons" { } ''
+  # Our own drawings for the everyday apps, by the names those apps ask for.
+  drawings = {
+    applications = [ "com.system76.CosmicAppLibrary" "com.system76.CosmicPanelAppButton" ];
+    archive = [ "org.gnome.FileRoller" ];
+    assistant = [ "org.a1990.Assistant" ];
+    backups = [ "org.gnome.DejaDup" ];
+    base = [ "base" "libreoffice-base" ];
+    calc = [ "calc" "libreoffice-calc" ];
+    calculator = [ "org.gnome.Calculator" ];
+    calendar = [ "org.gnome.Calendar" ];
+    disks = [ "org.gnome.DiskUtility" ];
+    draw = [ "draw" "libreoffice-draw" ];
+    files = [ "com.system76.CosmicFiles" ];
+    firefox = [ "firefox" ];
+    hardware-check = [ "org.a1990.HardwareCheck" ];
+    impress = [ "impress" "libreoffice-impress" ];
+    install = [ "org.a1990.Install" ];
+    launcher = [ "com.system76.CosmicLauncher" "com.system76.CosmicPanelLauncherButton" ];
+    librewolf = [ "librewolf" ];
+    mail = [ "thunderbird" ];
+    math = [ "math" "libreoffice-math" ];
+    office = [ "startcenter" "libreoffice-startcenter" ];
+    passwords = [ "keepassxc" "org.keepassxc.KeePassXC" ];
+    photos = [ "org.gnome.Shotwell" "shotwell" ];
+    pictures = [ "com.system76.CosmicViewer" ];
+    printer = [ "printer" "system-config-printer" ];
+    scanner = [ "org.gnome.SimpleScan" "scanner" ];
+    screenshot = [ "com.system76.CosmicScreenshot" ];
+    settings = [ "com.system76.CosmicSettings" ];
+    store = [ "com.system76.CosmicStore" ];
+    terminal = [ "com.system76.CosmicTerm" ];
+    text-editor = [ "com.system76.CosmicEdit" ];
+    videos = [ "com.system76.CosmicPlayer" ];
+    welcome = [ "com.system76.CosmicInitialSetup" ];
+    workspaces = [ "com.system76.CosmicPanelWorkspacesButton" "com.system76.CosmicWorkspaces" ];
+    writer = [ "writer" "libreoffice-writer" ];
+  };
+
+  # Everything else comes from Papirus, except COSMIC's own small symbols: Papirus
+  # draws some of those differently, such as the eye that shows a password.
+  papirus = pkgs.papirus-icon-theme.override { color = "green"; };
+  icons = pkgs.runCommand "orangery-icons" { } ''
     make() {
       local dir=$out/share/icons/$1
       mkdir -p $dir/scalable/apps $dir/scalable/symbols
@@ -117,7 +154,7 @@ let
       cat > $dir/index.theme <<END
     [Icon Theme]
     Name=$1
-    Comment=Papirus with paper folders
+    Comment=Rounded tiles in the colours of an orangery
     Inherits=$2,Cosmic,hicolor
     Directories=scalable/apps,scalable/symbols
 
@@ -135,50 +172,35 @@ let
     MaxSize=512
     Type=Scalable
     END
-      link() { ln -s "$(readlink -e ${papirus}/share/icons/Papirus/64x64/apps/$2.svg)" $dir/scalable/apps/$1.svg; }
-      link com.system76.CosmicFiles system-file-manager
-      link com.system76.CosmicEdit accessories-text-editor
-      link com.system76.CosmicTerm utilities-terminal
-      link com.system76.CosmicStore software-store
-      link com.system76.CosmicSettings preferences-system
-      cp ${./assistant.svg} $dir/scalable/apps/org.a1990.Assistant.svg
+    ${lib.concatStrings (lib.mapAttrsToList (drawing: names: lib.concatMapStrings (name: ''
+      ln -s ${./icons}/${drawing}.svg $dir/scalable/apps/${name}.svg
+    '') names) drawings)}
     }
-    make Painted-Edge Papirus
-    make Painted-Edge-Dark Papirus-Dark
+    make Orangery Papirus
+    make Orangery-Dark Papirus-Dark
+
+    # Our own programs keep their icon when you choose another icon theme.
+    mkdir -p $out/share/icons/hicolor/scalable/apps
+    cp -P $out/share/icons/Orangery/scalable/apps/org.a1990.* $out/share/icons/hicolor/scalable/apps/
   '';
 
-  # One bar at the bottom: programs in the middle, as in the macOS Dock, and the
-  # clock in the corner, as on Windows. Without a top bar the work gets its height.
-  panel = {
-    entries = ''["Panel"]'';
-    settings = {
-      name = ''"Panel"'';
-      anchor = "Bottom";
+  # A bar at the top and a dock at the bottom, where a Mac has them.
+  bars = {
+    Panel = {
       anchor_gap = "true";
-      margin = "4";
-      expand_to_edges = "true";
-      size = "M";
-      size_wings = "Some(S)";
-      size_center = "Some(M)";
-      plugins_wings = ''
-        Some(([
+      margin = "8";
+      border_radius_override = "Some(14)";
+    };
+    Dock = {
+      margin = "8";
+      border_radius_override = "Some(26)";
+      plugins_center = ''
+        Some([
+            "com.system76.CosmicPanelLauncherButton",
             "com.system76.CosmicPanelAppButton",
-            "com.system76.CosmicPanelWorkspacesButton",
-        ], [
+            "com.system76.CosmicAppList",
             "com.system76.CosmicAppletMinimize",
-            "com.system76.CosmicAppletInputSources",
-            "com.system76.CosmicAppletA11y",
-            "com.system76.CosmicAppletStatusArea",
-            "com.system76.CosmicAppletTiling",
-            "com.system76.CosmicAppletAudio",
-            "com.system76.CosmicAppletBluetooth",
-            "com.system76.CosmicAppletNetwork",
-            "com.system76.CosmicAppletBattery",
-            "com.system76.CosmicAppletNotifications",
-            "com.system76.CosmicAppletPower",
-            "com.system76.CosmicAppletTime",
-        ]))'';
-      plugins_center = ''Some(["com.system76.CosmicAppList"])'';
+        ])'';
     };
   };
 
@@ -188,15 +210,14 @@ let
     (setting "CosmicBackground/v1/all" (background "dark"))
     (setting "CosmicBackground.Dark/v1/all" (background "dark"))
     (setting "CosmicBackground.Light/v1/all" (background "light"))
-    (setting "CosmicPanel/v1/entries" panel.entries)
-    # Words instead of symbols for the two buttons on the left.
-    (setting "CosmicPanelButton/v1/configs" ''{"Panel": (force_presentation: Some(Text))}'')
     # Calendar, Backups and other GNOME apps take on the same colours.
     (setting "CosmicTk/v1/apply_theme_global" "true")
-  ] ++ lib.mapAttrsToList (key: setting "CosmicPanel.Panel/v1/${key}") panel.settings;
+  ] ++ lib.concatLists (
+    lib.mapAttrsToList (bar: lib.mapAttrsToList (key: setting "CosmicPanel.${bar}/v1/${key}")) bars
+  );
 in
 {
-  fonts.packages = [ pkgs.hanken-grotesk pkgs.commit-mono ];
+  fonts.packages = [ pkgs.redhat-official-fonts ];
   # For web pages and programs that only ask for "a plain font".
   fonts.fontconfig.defaultFonts = {
     sansSerif = [ "Noto Sans" ];
@@ -219,7 +240,7 @@ in
       let
         own = { user = user.name; group = user.group; };
         state = "${user.home}/.local/state";
-        shown = screen: ''("${screen}", Path("/run/current-system/sw/share/backgrounds/painted-edge/dark.png"))'';
+        shown = screen: ''("${screen}", Path("/run/current-system/sw/share/backgrounds/orangery/dark.png"))'';
       in
       lib.genAttrs [
         "${user.home}/.local"
@@ -251,7 +272,7 @@ in
         settings."org/gnome/desktop/interface" = {
           font-name = "${sans} 11";
           monospace-font-name = "${mono} 11";
-          icon-theme = "Painted-Edge-Dark";
+          icon-theme = "Orangery-Dark";
         };
       }
     ];

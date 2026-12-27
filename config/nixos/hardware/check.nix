@@ -17,7 +17,7 @@ symlinkJoin {
       desktopName = "Hardware check";
       comment = "See which parts of this Mac work";
       exec = "${lib.getExe check} --window";
-      icon = "utilities-system-monitor";
+      icon = "org.a1990.HardwareCheck";
       categories = [ "System" ];
     })
   ];

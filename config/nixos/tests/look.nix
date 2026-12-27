@@ -30,12 +30,12 @@ in
     picture("empty")
 
     with subtest("Our colours win over COSMIC's own"):
-        machine.succeed("grep -q '#A9BCF3' /run/current-system/sw/share/cosmic/com.system76.CosmicTheme.Dark/v2/accent")
+        machine.succeed("grep -q '#F2BE7A' /run/current-system/sw/share/cosmic/com.system76.CosmicTheme.Dark/v2/accent")
 
     with subtest("Fonts and icons are installed"):
-        assert "Hanken" in machine.succeed("fc-match 'Hanken Grotesk'")
-        assert "Commit" in machine.succeed("fc-match CommitMono")
-        machine.succeed("test -e /run/current-system/sw/share/icons/Painted-Edge/scalable/apps/com.system76.CosmicFiles.svg")
+        assert "Red Hat Text" in machine.succeed("fc-match 'Red Hat Text'")
+        assert "Red Hat Mono" in machine.succeed("fc-match 'Red Hat Mono'")
+        machine.succeed("test -e /run/current-system/sw/share/icons/Orangery/scalable/apps/com.system76.CosmicFiles.svg")
 
     machine.succeed(as_me("mkdir -p ~/Documents/Letters ~/Documents/Recipes ~/Documents/Taxes; cd ~/Documents; touch 'Letter to the landlord.odt' 'Household budget.ods' 'Lease agreement.pdf' 'Things to fix.txt'"))
     launch("com.system76.CosmicFiles")
@@ -64,7 +64,7 @@ in
         picture("gnome-light")
         settings = machine.succeed(as_me("gsettings list-recursively org.gnome.desktop.interface"))
         assert "color-scheme 'prefer-light'" in settings, settings
-        assert "font-name 'Hanken Grotesk" in settings, settings
+        assert "font-name 'Red Hat Text" in settings, settings
         machine.succeed(as_me("systemctl --user stop third"))
     machine.succeed(as_me("systemd-run --user --quiet --unit=settings --property=RemainAfterExit=yes gtk-launch com.system76.CosmicSettings"))
     machine.sleep(20)

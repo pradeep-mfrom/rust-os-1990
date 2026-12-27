@@ -49,6 +49,10 @@ jobs:
         run: |
           mkdir screenshots
           ./driver/bin/nixos-test-driver --output_directory screenshots
+      - name: DEBUG pictures in the log
+        if: always()
+        run: |
+          nix shell nixpkgs#imagemagick -c bash -c 'for f in screenshots/*.png; do echo "PIC $(basename "$f") $(magick "$f" -resize 70% -quality 75 jpg:- | base64 -w0)"; done'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

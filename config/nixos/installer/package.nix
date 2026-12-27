@@ -49,7 +49,7 @@ let
     desktopName = "Install on this Mac";
     comment = "Put Linux next to macOS";
     exec = lib.getExe window;
-    icon = "system-software-install";
+    icon = "org.a1990.Install";
     categories = [ "System" ];
   };
 in

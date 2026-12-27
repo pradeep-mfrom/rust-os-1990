@@ -8,13 +8,12 @@ let
     [
         "firefox",
         "thunderbird",
-        "org.gnome.Calendar",
         "com.system76.CosmicFiles",
+        "org.gnome.Calendar",
         "com.system76.CosmicEdit",
         "com.system76.CosmicTerm",
-        "com.system76.CosmicStore",
-        "org.gnome.DejaDup",
         "org.a1990.Assistant",
+        "com.system76.CosmicStore",
         "com.system76.CosmicSettings",
     ]
   '';
