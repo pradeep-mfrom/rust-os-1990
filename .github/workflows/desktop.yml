@@ -13,8 +13,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Ours is patched (config/nixos/motion), so it is not in the public cache.
+  window-manager:
+    name: Window manager
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      path: ${{ steps.identify.outputs.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+      - name: Identify it
+        id: identify
+        run: echo "path=$(basename "$(nix eval --raw ./config/nixos#window-manager)")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: window-manager-cache
+          key: ${{ steps.identify.outputs.path }}
+      - name: Compile
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          nix build ./config/nixos#window-manager --out-link window-manager
+          nix copy --to "file://$PWD/window-manager-cache?compression=zstd" ./window-manager
+
   test:
     name: ${{ matrix.name }}
+    needs: window-manager
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -25,6 +50,8 @@ jobs:
             target: checks.x86_64-linux.desktop.driver
           - name: The desktop looks right
             target: checks.x86_64-linux.look.driver
+          - name: Windows move to their places
+            target: checks.x86_64-linux.motion.driver
           - name: The screen locks and unlocks
             target: checks.x86_64-linux.lock.driver
           - name: App store installs an app
@@ -38,6 +65,15 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: window-manager-cache
+          key: ${{ needs.window-manager.outputs.path }}
+          fail-on-cache-miss: true
+      - name: Take over the compiled window manager
+        run: |
+          sudo "$(command -v nix)" copy --no-check-sigs --from "file://$PWD/window-manager-cache" "/nix/store/${{ needs.window-manager.outputs.path }}"
+          rm -rf window-manager-cache
       - name: Turn on hardware virtualisation
         run: sudo chmod 666 /dev/kvm
       - name: Build
@@ -49,6 +85,17 @@ jobs:
         run: |
           mkdir screenshots
           ./driver/bin/nixos-test-driver --output_directory screenshots
+      - name: Shrink the films
+        if: always()
+        run: |
+          shopt -s nullglob
+          films=(screenshots/*.ppm)
+          [ ${#films[@]} = 0 ] || nix shell nixpkgs#imagemagick -c mogrify -format jpg -resize 50% "${films[@]}"
+          rm -f screenshots/*.ppm
+      - name: DEBUG pictures in the log
+        if: always()
+        run: |
+          nix shell nixpkgs#imagemagick -c bash -c 'for f in screenshots/*.png; do echo "PIC $(basename "$f") $(magick "$f" -resize 70% -quality 75 jpg:- | base64 -w0)"; done; for f in screenshots/film*.jpg; do [ -e "$f" ] && echo "PIC $(basename "$f") $(magick "$f" -quality 60 jpg:- | base64 -w0)"; done; true'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

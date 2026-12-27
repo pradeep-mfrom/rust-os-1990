@@ -63,6 +63,21 @@ jobs:
         run: |
           sudo "$(command -v nix)" copy --no-check-sigs --from "file://$PWD/kernel-cache" "/nix/store/${{ needs.kernel.outputs.path }}"
           rm -rf kernel-cache
+      # The Desktop workflow keeps the compiled window manager. Without it, the
+      # image build compiles its own.
+      - name: Identify the window manager
+        id: window-manager
+        run: echo "path=$(basename "$(nix eval --raw ./config/nixos#window-manager)")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: window-manager-cache
+        with:
+          path: window-manager-cache
+          key: ${{ steps.window-manager.outputs.path }}
+      - name: Take over the compiled window manager
+        if: steps.window-manager-cache.outputs.cache-hit == 'true'
+        run: |
+          sudo "$(command -v nix)" copy --no-check-sigs --from "file://$PWD/window-manager-cache" "/nix/store/${{ steps.window-manager.outputs.path }}"
+          rm -rf window-manager-cache
       - name: Build the image
         run: |
           nix build ./config/nixos#usb --out-link image

@@ -18,6 +18,10 @@
     let
       system = "x86_64-linux";
 
+      # The packages with our changes; the tests take theirs from here.
+      motion = import ./motion/overlay.nix;
+      pkgs = nixpkgs.legacyPackages.${system}.extend motion;
+
       kernelPkgs = nixpkgs-kernel.legacyPackages.${system};
       t2Kernel = kernelPkgs.linuxPackagesFor
         (kernelPkgs.callPackage "${nixos-hardware}/apple/t2/pkgs/linux-t2" { });
@@ -36,6 +40,7 @@
             modules = [
               nixos-hardware.nixosModules.apple-t2
               kernel
+              { nixpkgs.overlays = [ motion ]; }
               ./configuration.nix
               ./a1990.nix
               module
@@ -60,6 +65,7 @@
         vm = nixpkgs.lib.nixosSystem {
           inherit system;
           modules = [
+            { nixpkgs.overlays = [ motion ]; }
             ./configuration.nix
             ./vm.nix
           ];
@@ -89,24 +95,30 @@
           paths = map (output: t2Kernel.kernel.${output}) t2Kernel.kernel.outputs;
         };
 
+        # The window manager with our motion, so GitHub compiles it once as well.
+        window-manager = pkgs.cosmic-comp;
+
         # Installs an app from Flathub in a VM; needs the internet.
         store-test =
-          (nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/store.nix).driver;
+          (pkgs.testers.runNixOSTest ./tests/store.nix).driver;
 
         # Downloads the assistant's model in a VM and talks to it; needs the internet.
         assistant-test =
-          (nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/assistant.nix).driver;
+          (pkgs.testers.runNixOSTest ./tests/assistant.nix).driver;
       };
 
       checks.${system} = {
         # Logs in and opens every everyday app: nix flake check ./config/nixos
-        desktop = nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/desktop.nix;
+        desktop = pkgs.testers.runNixOSTest ./tests/desktop.nix;
 
         # Pictures of the look, and a check that new accounts get it.
-        look = nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/look.nix;
+        look = pkgs.testers.runNixOSTest ./tests/look.nix;
+
+        # Windows share the screen and move to their places.
+        motion = pkgs.testers.runNixOSTest ./tests/motion.nix;
 
         # Locks the screen, sleeps and unlocks it again.
-        lock = nixpkgs.legacyPackages.${system}.testers.runNixOSTest ./tests/lock.nix;
+        lock = pkgs.testers.runNixOSTest ./tests/lock.nix;
       };
     };
 }

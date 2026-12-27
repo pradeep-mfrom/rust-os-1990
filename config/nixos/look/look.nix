@@ -263,6 +263,9 @@ let
     (setting "CosmicBackground/v1/all" (background "dark"))
     (setting "CosmicBackground.Dark/v1/all" (background "dark"))
     (setting "CosmicBackground.Light/v1/all" (background "light"))
+    # Windows place themselves side by side. Super+Y turns that off and on, and
+    # Super+G lets one window float.
+    (setting "CosmicComp/v1/autotile" "true")
     # Calendar, Backups and other GNOME apps take on the same colours.
     (setting "CosmicTk/v1/apply_theme_global" "true")
   ] ++ lib.concatLists (
