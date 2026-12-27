@@ -3,9 +3,6 @@
 { config, lib, pkgs, ... }:
 
 let
-  # Your login name. Change it here before installing.
-  username = "me";
-
   # The apps pinned to the dock for a new user.
   dockFavorites = pkgs.writeTextDir "share/cosmic/com.system76.CosmicAppList/v1/favorites" ''
     [
@@ -16,12 +13,38 @@ let
         "com.system76.CosmicEdit",
         "com.system76.CosmicTerm",
         "com.system76.CosmicStore",
+        "org.gnome.DejaDup",
         "com.system76.CosmicSettings",
     ]
   '';
+
+  # Two fingers move the page, as on macOS. COSMIC's own defaults already give
+  # tap to click, two-finger right click and no trackpad while typing.
+  trackpad = pkgs.writeTextDir "share/cosmic/com.system76.CosmicComp/v1/input_touchpad" ''
+    (
+        state: Enabled,
+        click_method: Some(Clickfinger),
+        disable_while_typing: Some(true),
+        scroll_config: Some((
+            method: Some(TwoFinger),
+            natural_scroll: Some(true),
+            scroll_button: None,
+            scroll_factor: None,
+        )),
+        tap_config: Some((
+            enabled: true,
+            button_map: Some(LeftRightMiddle),
+            drag: true,
+            drag_lock: false,
+        )),
+    )
+  '';
 in
 {
-  imports = [ ./ai-runtime.nix ];
+  imports = [
+    ./ai-runtime.nix
+    ./backup.nix
+  ];
 
   networking.hostName = "a1990-rust-os";
 
@@ -42,12 +65,8 @@ in
     nerd-fonts.jetbrains-mono
   ];
 
-  # ── User ───────────────────────────────────────────────────────────────────
-  # No password is stored in this repository; INSTALL.md sets it with `passwd`.
-  users.users.${username} = {
-    isNormalUser = true;
-    extraGroups = [ "wheel" "networkmanager" "video" "audio" "scanner" "lp" ];
-  };
+  # ── Administration ─────────────────────────────────────────────────────────
+  # The installer creates your account, so no name or password is stored here.
   security.sudo-rs.enable = true;
 
   # ── Sound, network, Bluetooth, printing, scanning ──────────────────────────
@@ -123,6 +142,7 @@ in
   # tests/desktop.nix opens each everyday app; add new ones there too.
   environment.systemPackages = with pkgs; [
     (lib.hiPrio dockFavorites)
+    (lib.hiPrio trackpad)
 
     # Everyday apps
     librewolf

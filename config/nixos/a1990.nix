@@ -1,22 +1,13 @@
-# Everything specific to the MacBook Pro A1990 (MacBookPro15,1, Apple T2).
-{ lib, pkgs, ... }:
+# Everything specific to the MacBook Pro A1990 (MacBookPro15,1, Apple T2),
+# whether it runs from the USB stick or from the disk.
+{ pkgs, ... }:
 
 {
-  # Written on the Mac by `nixos-generate-config`; it holds your disk layout.
-  imports = lib.optional (builtins.pathExists ./hardware-configuration.nix)
-    ./hardware-configuration.nix;
+  imports = [ ./apple-firmware.nix ];
 
-  boot.loader.systemd-boot = {
-    enable = true;
-    configurationLimit = 3; # the Mac's EFI partition is only about 300 MB
-  };
-  # Leave the Mac's firmware settings alone; hold Option at startup to pick Linux.
-  boot.loader.efi.canTouchEfiVariables = false;
+  environment.systemPackages = [ (pkgs.callPackage ./hardware/check.nix { }) ];
 
-  # Wi-Fi and Bluetooth firmware, fetched from Apple while installing.
-  hardware.apple-t2.firmware.enable = true;
   hardware.enableRedistributableFirmware = true;
-  nixpkgs.config.allowUnfreePredicate = pkg: lib.hasPrefix "brcm-firmware" (lib.getName pkg);
 
   # Run the screen from the Intel GPU. The Radeon starts as primary otherwise
   # and draws roughly 12 W even when nothing uses it.
@@ -36,7 +27,11 @@
     boot.kernelParams = [ "modprobe.blacklist=amdgpu,amdxcp" ];
   };
 
-  hardware.apple.touchBar.enable = true;
+  # The Touch Bar shows brightness, volume and playback; hold Fn for F1 to F12.
+  hardware.apple.touchBar = {
+    enable = true;
+    settings.MediaLayerDefault = true;
+  };
   services.thermald.enable = true;
 
   # Close the lid to sleep.

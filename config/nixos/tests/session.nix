@@ -4,9 +4,10 @@
   machine =
     { pkgs, ... }:
     {
-      imports = [ ../configuration.nix ];
-
-      users.users.me.initialPassword = "test";
+      imports = [
+        ../configuration.nix
+        ./user.nix
+      ];
 
       environment.systemPackages = [
         pkgs.lswt # lists open windows

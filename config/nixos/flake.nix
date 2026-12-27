@@ -22,21 +22,39 @@
       t2Kernel = kernelPkgs.linuxPackagesFor
         (kernelPkgs.callPackage "${nixos-hardware}/apple/t2/pkgs/linux-t2" { });
 
-      appleModules = [
-        nixos-hardware.nixosModules.apple-t2
-        { boot.kernelPackages = nixpkgs.lib.mkForce t2Kernel; }
-      ];
+      apple = mac { boot.kernelPackages = nixpkgs.lib.mkForce t2Kernel; };
+
+      # The Mac's system on the disk and on the USB stick, for a given kernel.
+      mac = kernel:
+        let
+          build = module: nixpkgs.lib.nixosSystem {
+            inherit system;
+            specialArgs = {
+              inherit nixos-hardware;
+              installedSystem = installed.config.system.build.toplevel;
+            };
+            modules = [
+              nixos-hardware.nixosModules.apple-t2
+              kernel
+              ./configuration.nix
+              ./a1990.nix
+              module
+            ];
+          };
+          installed = build ./installed.nix;
+        in
+        {
+          inherit installed;
+          usb = build ./usb.nix;
+        };
     in
     {
       nixosConfigurations = {
-        # The real MacBook Pro. Needs hardware-configuration.nix (see INSTALL.md).
-        a1990 = nixpkgs.lib.nixosSystem {
-          inherit system;
-          modules = appleModules ++ [
-            ./configuration.nix
-            ./a1990.nix
-          ];
-        };
+        # The real MacBook Pro, as the installer puts it on the disk.
+        a1990 = apple.installed;
+
+        # The USB stick: the same desktop without installing, plus the installer.
+        usb = apple.usb;
 
         # The same desktop in a throwaway virtual machine, no Mac needed.
         vm = nixpkgs.lib.nixosSystem {
@@ -52,6 +70,18 @@
         aid = nixpkgs.legacyPackages.${system}.callPackage ./aid-package.nix { };
         vm = self.nixosConfigurations.vm.config.system.build.vm;
         default = self.packages.${system}.vm;
+        usb = self.nixosConfigurations.usb.config.system.build.isoImage;
+
+        # The same stick with the ordinary Linux kernel, for trying out changes in
+        # a virtual machine without compiling the Apple one.
+        usb-quick = (mac {
+          boot.kernelPackages = nixpkgs.lib.mkForce
+            nixpkgs.legacyPackages.${system}.linuxPackages;
+          boot.initrd.allowMissingModules = true;
+        }).usb.config.system.build.isoImage;
+
+        # Starts an image, installs from it and starts the result, in a VM.
+        usb-test = nixpkgs.legacyPackages.${system}.callPackage ./tests/usb.nix { };
 
         # Every part of the Apple kernel, so GitHub can compile it once and keep it.
         kernel = nixpkgs.legacyPackages.${system}.symlinkJoin {

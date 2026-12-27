@@ -1,0 +1,36 @@
+name: Quick USB image
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: usb-quick-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Quick USB image
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/share/swift /usr/local/share/boost
+          df -h /
+      - name: Build the image
+        run: |
+          nix build ./config/nixos#usb-quick --out-link image
+          ls -lh image/iso/
+      - name: Install from it in a virtual machine
+        run: |
+          sudo chmod 666 /dev/kvm
+          nix run ./config/nixos#usb-test -- image/iso/*.iso screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots

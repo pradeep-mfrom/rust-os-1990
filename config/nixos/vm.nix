@@ -3,10 +3,10 @@
 { modulesPath, ... }:
 
 {
-  imports = [ (modulesPath + "/virtualisation/qemu-vm.nix") ];
-
-  # Only ever used inside the VM.
-  users.users.me.initialPassword = "test";
+  imports = [
+    (modulesPath + "/virtualisation/qemu-vm.nix")
+    ./tests/user.nix
+  ];
 
   virtualisation = {
     memorySize = 4096;
