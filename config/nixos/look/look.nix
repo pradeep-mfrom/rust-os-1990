@@ -232,6 +232,12 @@ in
     ) (lib.filterAttrs (_: user: user.isNormalUser) config.users.users)
   );
 
+  # COSMIC passes its colours, fonts and dark mode on to GNOME programs with the
+  # "gsettings" command, which has to know the names of those settings.
+  environment.sessionVariables.XDG_DATA_DIRS = [
+    "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}"
+  ];
+
   programs.dconf = {
     enable = true;
     profiles.user.databases = [
