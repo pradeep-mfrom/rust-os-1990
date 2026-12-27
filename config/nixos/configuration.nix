@@ -75,6 +75,14 @@ in
   # ── Apps ───────────────────────────────────────────────────────────────────
   # Flatpak adds an app store (COSMIC Store) for everything not listed below.
   services.flatpak.enable = true;
+  # D-Bus only watches folders that exist when you log in. Without these, the
+  # first app you install does not open until you log out and back in.
+  systemd.tmpfiles.rules = [
+    "d /var/lib/flatpak/exports/share/dbus-1/services 0755 root root -"
+  ];
+  systemd.user.tmpfiles.rules = [
+    "d %h/.local/share/flatpak/exports/share/dbus-1/services 0755 - - -"
+  ];
   systemd.services.flathub = {
     description = "Add the Flathub app source";
     wantedBy = [ "multi-user.target" ];
