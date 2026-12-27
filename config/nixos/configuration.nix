@@ -46,6 +46,7 @@ in
     ./assistant.nix
     ./backup.nix
     ./look/look.nix
+    ./office.nix
   ];
 
   networking.hostName = "a1990-rust-os";
@@ -149,7 +150,6 @@ in
     # Everyday apps
     librewolf
     thunderbird
-    libreoffice
     gnome-calendar
     gnome-calculator
     shotwell # photo library

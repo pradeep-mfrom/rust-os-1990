@@ -20,7 +20,6 @@ in
         ("firefox", "firefox"),
         ("librewolf", "librewolf"),
         ("thunderbird", "thunderbird"),
-        ("startcenter", "libreoffice"),
         ("org.gnome.Calendar", "org.gnome.Calendar"),
         ("org.gnome.Calculator", "org.gnome.Calculator"),
         ("org.gnome.Shotwell", "org.gnome.Shotwell"),

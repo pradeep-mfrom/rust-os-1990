@@ -126,22 +126,22 @@ let
     archive = [ "org.gnome.FileRoller" ];
     assistant = [ "org.a1990.Assistant" ];
     backups = [ "org.gnome.DejaDup" ];
-    base = [ "base" "libreoffice-base" ];
-    calc = [ "calc" "libreoffice-calc" ];
+    base = [ "base" "libreoffice-base" "org.libreoffice.LibreOffice.base" ];
+    calc = [ "calc" "libreoffice-calc" "org.libreoffice.LibreOffice.calc" ];
     calculator = [ "org.gnome.Calculator" ];
     calendar = [ "org.gnome.Calendar" ];
     disks = [ "org.gnome.DiskUtility" ];
-    draw = [ "draw" "libreoffice-draw" ];
+    draw = [ "draw" "libreoffice-draw" "org.libreoffice.LibreOffice.draw" ];
     files = [ "com.system76.CosmicFiles" ];
     firefox = [ "firefox" ];
     hardware-check = [ "org.a1990.HardwareCheck" ];
-    impress = [ "impress" "libreoffice-impress" ];
+    impress = [ "impress" "libreoffice-impress" "org.libreoffice.LibreOffice.impress" ];
     install = [ "org.a1990.Install" ];
     launcher = [ "com.system76.CosmicLauncher" "com.system76.CosmicPanelLauncherButton" ];
     librewolf = [ "librewolf" ];
     mail = [ "thunderbird" ];
-    math = [ "math" "libreoffice-math" ];
-    office = [ "startcenter" "libreoffice-startcenter" ];
+    math = [ "math" "libreoffice-math" "org.libreoffice.LibreOffice.math" ];
+    office = [ "startcenter" "libreoffice-startcenter" "org.libreoffice.LibreOffice" ];
     passwords = [ "keepassxc" "org.keepassxc.KeePassXC" ];
     photos = [ "org.gnome.Shotwell" "shotwell" ];
     pictures = [ "com.system76.CosmicViewer" ];
@@ -155,7 +155,7 @@ let
     videos = [ "com.system76.CosmicPlayer" ];
     welcome = [ "com.system76.CosmicInitialSetup" ];
     workspaces = [ "com.system76.CosmicPanelWorkspacesButton" "com.system76.CosmicWorkspaces" ];
-    writer = [ "writer" "libreoffice-writer" ];
+    writer = [ "writer" "libreoffice-writer" "org.libreoffice.LibreOffice.writer" ];
   };
 
   # Everything else comes from Papirus, except COSMIC's own small symbols: Papirus
@@ -197,7 +197,8 @@ let
 
     # Our own programs keep their icon when you choose another icon theme.
     mkdir -p $out/share/icons/hicolor/scalable/apps
-    cp -P $out/share/icons/Orangery/scalable/apps/org.a1990.* $out/share/icons/hicolor/scalable/apps/
+    cp -P $out/share/icons/Orangery/scalable/apps/{org.a1990.*,org.libreoffice.LibreOffice.svg} \
+      $out/share/icons/hicolor/scalable/apps/
   '';
 
   # The package leaves out the semi-bold that COSMIC uses for dates and buttons.
