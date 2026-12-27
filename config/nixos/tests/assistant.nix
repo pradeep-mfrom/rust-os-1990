@@ -25,7 +25,7 @@ in
     log_in()
 
     with subtest("Download the model from the window"):
-        machine.succeed(as_me("systemd-run --user --quiet --unit=assistant-under-test gtk-launch org.a1990.Assistant"))
+        launch("org.a1990.Assistant")
         machine.wait_for_text("Download", timeout=120)
         machine.screenshot("first-start")
         machine.send_key("ret")

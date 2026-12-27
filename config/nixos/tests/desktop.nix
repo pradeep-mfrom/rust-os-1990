@@ -51,9 +51,9 @@ in
     with subtest("Back up, delete a folder and get it back"):
         machine.succeed("install -d -o me /backup")
         machine.succeed(as_me(
-            "mkdir -p ~/Documents/Letters && echo 'Dear Anna' > ~/Documents/Letters/anna.txt; "
-            "gsettings set org.gnome.DejaDup backend local; "
-            "gsettings set org.gnome.DejaDup.Local folder /backup"
+            "mkdir -p ~/Documents/Letters && echo 'Dear Anna' > ~/Documents/Letters/anna.txt && "
+            "dconf write /org/gnome/deja-dup/backend \"'local'\" && "
+            "dconf write /org/gnome/deja-dup/local/folder \"'/backup'\""
         ))
         machine.succeed(as_me("systemd-run --user --quiet --unit=backup deja-dup --backup"))
         machine.wait_for_text("password", timeout=180)
@@ -63,7 +63,7 @@ in
         machine.sleep(20)
         machine.screenshot("backup-running")
         machine.wait_until_succeeds(
-            as_me("gsettings get org.gnome.DejaDup last-backup | grep 20"), timeout=300
+            as_me("dconf read /org/gnome/deja-dup/last-backup | grep 20"), timeout=300
         )
         machine.log(machine.succeed("ls -la /backup; du -sh /backup"))
         machine.fail("grep -r 'Dear Anna' /backup")
@@ -74,6 +74,12 @@ in
             "--include /home/me/Documents/Letters"
         )
         assert "Dear Anna" in machine.succeed("cat /restored/home/me/Documents/Letters/anna.txt")
+
+    with subtest("The AI sandbox works without admin rights"):
+        machine.succeed("echo ok > /models/allowed.txt; echo secret > /tmp/forbidden-secret.txt")
+        result = machine.succeed("runuser -u aid -- aid sandbox-selftest 2>&1")
+        assert "SANDBOX_SELFTEST=PASS" in result, result
+        machine.succeed("rm /models/allowed.txt /tmp/forbidden-secret.txt")
 
     with subtest("The screen locks when the Mac sleeps"):
         machine.succeed("systemd-run --on-active=2 systemctl suspend")

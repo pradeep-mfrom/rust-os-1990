@@ -12,6 +12,7 @@
       environment.systemPackages = [
         pkgs.lswt # lists open windows
         pkgs.gtk3 # gtk-launch
+        pkgs.dconf # changes app settings
       ];
 
       virtualisation = {
@@ -50,12 +51,17 @@
         machine.wait_until_succeeds(as_me("lswt --json"), timeout=300)
 
 
-    def opens_window(entry, app_id, timeout=120):
-        """Starts a launcher entry, says whether its window appeared, closes it."""
+    def launch(entry):
+        """Starts a launcher entry, as clicking it would."""
         machine.succeed(as_me(
             "systemd-run --user --quiet --unit=app-under-test "
             f"--property=RemainAfterExit=yes gtk-launch {entry}"
         ))
+
+
+    def opens_window(entry, app_id, timeout=120):
+        """Starts a launcher entry, says whether its window appeared, closes it."""
+        launch(entry)
         deadline = time.monotonic() + timeout
         opened = False
         while not opened and time.monotonic() < deadline:
