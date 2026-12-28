@@ -43,18 +43,15 @@ jobs:
     steps:
       - run: |
           cd "$(mktemp -d)"
-          tag=$(curl -sI https://github.com/lexmount/moli/releases/latest | tr -d '\r' | sed -n 's|^location: .*/tag/||p'); echo "PIN moli $tag"
-          curl -fsSLO "https://github.com/lexmount/moli/releases/download/$tag/moli-x86_64-unknown-linux-gnu.tar.gz" && sha256sum moli-*.gz | sed 's/^/PIN /'
-          tar xzf moli-*.gz && find . -type f | head -20; m=$(find . -name moli -type f); ldd $m || true; $m fetch --help || true
-          $m fetch --dump markdown --wait done https://example.com || true
-          for r in unsloth/Qwen3.5-4B-GGUF unsloth/Qwen3.5-9B-GGUF Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF ggerganov/whisper.cpp ggml-org/whisper-vad ggml-org/embeddinggemma-300M-GGUF onnx-community/multilang-pii-ner-ONNX onnx-community/gliner_small-v2.1 Xenova/bert-base-multilingual-cased-ner-hrl onnx-community/Kokoro-82M-v1.0-ONNX llamaindex/OCRia-nano-1; do
+          for r in TwinSunsLLC/multilingual-e5-small-gguf cstr/multilingual-e5-small-GGUF keisuke-miyako/multilingual-e5-small-gguf-q8_0 onnx-community/distilbert-NER-ONNX dslim/distilbert-NER onnx-community/bert-small-NER-ONNX Xenova/distilbert-base-multilingual-cased-ner-hrl onnx-community/NeuroBERT-NER-ONNX; do
             echo "PIN repo $r $(curl -s https://huggingface.co/api/models/$r | jq -r '[.sha,.cardData.license]|@tsv')"
-            curl -s "https://huggingface.co/api/models/$r/tree/main?recursive=true" | jq -r '.[]?|select(.lfs)|["PIN",.path,.size,.lfs.oid]|@tsv' | head -60
+            curl -s "https://huggingface.co/api/models/$r/tree/main?recursive=true" | jq -r '.[]?|["PIN",.path,.size,.lfs.oid?]|@tsv' | head -40
           done
-          for q in 'multilingual-e5-small gguf' 'pii ner onnx' 'gliner pii onnx'; do echo "PIN search $q"; curl -sG https://huggingface.co/api/models --data-urlencode "search=$q" -d 'sort=downloads&limit=12' | jq -r '.[]|["PIN",.id,.downloads]|@tsv'; done
-          for r in keisuke-miyako/multilingual-e5-small-gguf cstr/multilingual-e5-small-GGUF; do curl -s "https://huggingface.co/api/models/$r/tree/main?recursive=true" | jq -r '.[]?|select(.lfs)|["PIN",.path,.size,.lfs.oid]|@tsv'; done
-          curl -s https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/tts-models | jq -r '.assets[]|select(.name|test("kokoro|piper-en_US|piper-en_GB|piper-hi"))|["PIN",.name,.size,.digest]|@tsv'
-          curl -s https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/kws-models | jq -r '.assets[]|["PIN",.name,.size,.digest]|@tsv'
+          curl -sG https://huggingface.co/api/models --data-urlencode "search=NER-ONNX" -d 'sort=downloads&limit=30' | jq -r '.[]|["PIN",.id,.downloads]|@tsv'
+          b=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          for f in tts-models/kokoro-int8-en-v0_19 tts-models/kokoro-int8-multi-lang-v1_0 tts-models/kokoro-int8-multi-lang-v1_1 tts-models/vits-piper-en_US-amy-low tts-models/vits-piper-en_US-lessac-low-int8; do
+            curl -fsSLO $b/$f.tar.bz2 && echo "PIN $f $(stat -c %s $(basename $f).tar.bz2) $(sha256sum $(basename $f).tar.bz2)" && tar tjf $(basename $f).tar.bz2 | grep -v espeak-ng-data/ | head -20
+          done
 
   test:
     name: ${{ matrix.name }}
