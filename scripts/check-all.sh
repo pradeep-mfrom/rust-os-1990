@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "=== 1. Cargo unit tests (all 13 crates) ==="
+echo "=== 1. Cargo unit tests ==="
 cargo test
 
 echo "=== 2. aid CLI smoke checks ==="

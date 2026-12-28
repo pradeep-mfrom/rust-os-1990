@@ -10,7 +10,7 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 
 | Area | Status |
 | :--- | :--- |
-| **Pure-Rust Workspace (13 crates, 0 external deps)** | **44/44 unit tests passing, 0 warnings** (`cargo test`) |
+| **Rust workspace (15 crates)** | Unit tests for every crate, run by `cargo test` and by each build of the system. `rustguard` itself has no external dependencies |
 | **Live QEMU Boot (`7.3.4-2-t2-noble`)** | Boots in **2.33s** (`EXIT_CODE: 0`) |
 | **Live Kernel Sandbox (`aid-sandbox`)** | **`SANDBOX_SELFTEST=PASS`** (`5 namespaces`, `NO_NEW_PRIVS`, `seccomp-bpf`, `Landlock` RO `/models`, RW `/run/aid/scratch`, network blocked) |
 | **Live Privacy Proxy (`rustguard`)** | **`PROXY_SELFTEST=PASS`** (`127.0.0.1`, PII masked `200 OK`, secret hard-blocked `403 Forbidden`) |
@@ -20,8 +20,9 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 | **Bootable Safe Lab USB (`scripts/pack-lab-usb.sh`)** | Generates ~40 MB `dist/usb/` (`EFI/BOOT/BOOTX64.EFI`, `vmlinuz`, `initrd.img`, zero `nvme`) |
 | **Everyday Desktop (`config/nixos`)** | COSMIC desktop on a pinned NixOS 26.11 with browser, mail, calendar, photos, passwords, scanning, backups, an app store and a one-click LibreOffice download. GitHub opens every app on each pull request. Try it with `nix run ./config/nixos#vm` |
 | **USB Image & Installer** | GitHub builds a USB image with the Apple T2 kernel, installs from it in a virtual machine next to a pretend macOS, and checks that the Apple partitions are unchanged. Steps in [INSTALL.md](config/nixos/INSTALL.md) |
-| **Offline Assistant (`aid-chat`)** | Chat window with a 4B model that has no network, behind the `rustguard` privacy filter |
-| **Pending Real A1990 Hardware** | First USB boot test on A1990, first install of the desktop on A1990, pinned `models.toml` downloads, live native bindings (`llama.cpp` Vulkan, `ort` ONNX, `whisper.cpp`, `AT-SPI`, `moli`, `oo7`/`rage`) |
+| **Offline Assistant (`aid-chat`)** | Chat window with a 4B model that has no network, behind the `rustguard` privacy filter. With your permission it reads mail, searches documents, reads web pages you name, uses open apps and suggests reminders; anything that changes something waits for your click. Super+V talks to it |
+| **Containers** | [kiri](https://github.com/libracoder/kiri) with the ordinary `docker` commands and Compose; published ports stay on the Mac and public sharing is taken out. Podman for rootless containers |
+| **Pending Real A1990 Hardware** | First USB boot test on A1990, first install of the desktop on A1990, the model on the Radeon (`llama.cpp` Vulkan), microphone, loudspeakers, Touch Bar and sleep |
 
 ---
 
@@ -29,18 +30,18 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 
 * **Smart A1990 Compute Split (Fits 16 GB RAM + 4 GB VRAM):**
   * **4 GB Radeon Pro (Vulkan):** Reserved for a single shared **`llama.cpp`** server running a **3B–4B `Q4_K_M` tool-calling LLM** with GBNF/JSON-Schema constrained decoding (plus optional on-demand 7B hybrid, auto-evicted when idle).
-  * **6-Core i7 CPU (AVX2 / ONNX, 0 MB VRAM):** `OCRia-nano-1` (8.1M), `Silero VAD` (~2 MB), `openWakeWord` (~2 MB), `whisper.cpp` (~148 MB), `Kokoro-82M` `INT8` (~120 MB), and `AT-SPI` UI tree (zero heavy screenshots).
+  * **6-Core i7 CPU (0 MB VRAM):** LiteParse with Tesseract for documents and scans, multilingual E5 for search by meaning, DistilBERT to find names, `whisper.cpp` with Silero VAD to listen, and Kokoro-82M or Piper (on battery) to speak.
 * **`rustguard` — Personal Data Firewall (Two-Way AI Privacy Gateway):**
-  * Outbound: detects email, phone, SSN, passport, Luhn-validated cards, and API keys; replaces PII with tokens (`[EMAIL_001]`, `[SSN_001]`, etc.); hard-blocks secrets (`403`); emits raw-secret-free JSONL audit events (`0600`).
+  * Outbound: detects email, phone, street addresses, birth dates, SSN, passport, cards (Luhn), bank accounts (IBAN), names, your own words, and passwords and keys; replaces PII with tokens (`[EMAIL_001]`, `[SSN_001]`, etc.); hard-blocks secrets (`403`); emits raw-secret-free JSONL audit events (`0600`).
   * Inbound: redacts echoed PII or leaked credentials before responses reach apps.
   * Local **Personal Data Graph** flags risky quasi-identifier combinations.
-  * Encrypted-blob vault writer (`0600`, refuses plaintext by default).
+  * Replacements are kept in an `age`-encrypted file whose key is in the keyring. The Privacy button in the assistant sets what is hidden and shows what was.
 * **Prompt-Injection Defense:**
   * Deterministic Maildir sync (`mbsync`) outside the LLM sandbox; `aid-mail` is read + draft-only (never auto-sends).
   * `aid-cron` accepts only allowlisted templates into a `PENDING` queue; only explicit `approve` emits `systemd --user` `.service`/`.timer` units.
   * No raw bash/shell tool exists anywhere in the catalog.
 * **Lean Post-Install Model Downloads:**
-  * Heavy GGUF/ONNX weights are **never** baked into the OS image. Use [models.toml](models.toml) + `aid models verify lean|full` (fails closed on unpinned `TBD` entries).
+  * Model files are **never** part of the OS image. [models.toml](models.toml) pins each one to a revision and checksum; the assistant fetches them the first time, or run `sudo aid models fetch --profile lean|full`.
 
 ---
 
@@ -56,22 +57,23 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 │   ├── rustguard/                # Personal Data Firewall, proxy, graph, 0600 vault
 │   ├── aid-core/                 # Scheduler, end-to-end pipeline, 0600 UDS IPC
 │   ├── aid-sandbox/              # 5-ns unshare + NO_NEW_PRIVS + seccomp-bpf + Landlock
-│   ├── aid-mail/                 # Maildir reader, HTML sanitizer, draft-only writer
-│   ├── aid-cron/                 # Allowlisted templates, TSV queue, systemd unit writer
-│   ├── aid-llm/                  # Single llama.cpp Vulkan config & 6-tool allowlist
-│   ├── aid-ocr/                  # OCRia-nano-1 CPU-only ONNX contract (0 VRAM)
-│   ├── aid-voice/                # PTT/WakeWord, Silero VAD, whisper.cpp, Kokoro-82M/Piper
-│   ├── aid-ui/                   # AT-SPI semantic ref tree & sensitive-app blocklist
-│   ├── aid-browser/              # Isolated moli contract (no shared cookies, SSRF guard)
-│   ├── aid-index/                # Opted-in hybrid search + retention TTL pruning
+│   ├── aid-mail/                 # Mail account, Maildir reader, draft-only writer
+│   ├── aid-cron/                 # Allowlisted templates, SQLite queue, systemd unit writer
+│   ├── aid-llm/                  # llama.cpp client & the list of typed tools
+│   ├── aid-models/               # Pinned model downloads
+│   ├── aid-names/                # Finds names for the privacy filter (ONNX)
+│   ├── aid-guard/                # Privacy settings, record and encrypted replacements
+│   ├── aid-voice/                # Push to talk and spoken replies
+│   ├── aid-ui/                   # Reads open apps (AT-SPI); actions need approval
+│   ├── aid-browser/              # Asks the isolated moli reader for a page
+│   ├── aid-index/                # Search by words and meaning in chosen folders
 │   ├── aid-chat/                 # Chat page with the privacy filter in front of the local model
 │   └── aid-cli/                  # Unified `aid` binary & built-in selftests
 ├── config/
 │   ├── nixos/                    # Everyday desktop: USB image, installer, updates, backups, assistant, tests, INSTALL.md
 │   ├── nftables/                 # Default-deny outbound egress rules for `aid`
 │   ├── systemd/                  # rustguard.service, mail-sync & restic timers
-│   ├── kiri/                     # Ephemeral moli-compose.yml container manifest
-│   └── models-pin-checklist.md   # SHA-256 pinning checklist
+│   └── kiri/                     # moli as a container, for other systems
 └── scripts/
     ├── isoread.py                # Stdlib ISO 9660 & SquashFS reader
     ├── extract-kernel.py         # T2 kernel extractor (--mode lab | --mode full)
@@ -86,7 +88,7 @@ A fast, zero-telemetry, **local-only AI operating system architecture and pure-R
 ## Quick Start
 
 ```bash
-# 1. Run all 44 unit tests, CLI checks, and lab safety checks
+# 1. Run all unit tests, CLI checks, and lab safety checks
 ./scripts/check-all.sh
 
 # 2. Run built-in selftests
