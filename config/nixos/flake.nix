@@ -127,8 +127,9 @@
         # Installs an app from Flathub in a VM; needs the internet.
         store-test = (test ./tests/store.nix).driver;
 
-        # Downloads the assistant's model in a VM and talks to it; needs the internet.
+        # Download the assistant's models in a VM and talk to it; they need the internet.
         assistant-test = (test ./tests/assistant.nix).driver;
+        assistant-skills-test = (test ./tests/assistant-skills.nix).driver;
 
         # Runs containers in a VM; needs the internet.
         containers-test = (test ./tests/containers.nix).driver;

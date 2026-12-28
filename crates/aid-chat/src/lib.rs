@@ -13,7 +13,7 @@ use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -24,6 +24,7 @@ use aid_cron::CronQueue;
 use aid_guard::{Guard, Settings};
 use aid_llm::Model;
 use aid_mail::account;
+use aid_voice::{Recorder, Speaker};
 use rustguard::{Category, PrivacyGateway};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -95,6 +96,8 @@ struct Server {
     gateway: Mutex<PrivacyGateway>,
     model: Model,
     toolbox: Toolbox,
+    recorder: Mutex<Option<Recorder>>,
+    speaker: Speaker,
 }
 
 /// Serves the chat page on a loopback address until the process ends, and leaves
@@ -135,6 +138,12 @@ fn serve_on(listener: TcpListener, key: String, model: Model, toolbox: Toolbox, 
         guard,
         model,
         toolbox,
+        recorder: Mutex::new(None),
+        // The person's runtime folder is in RAM.
+        speaker: Speaker::new(
+            aid_models::FOLDER.into(),
+            std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, PathBuf::from),
+        ),
     });
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
@@ -286,6 +295,16 @@ impl Server {
                 self.toolbox.decide_action(choice.id, choice.approve)?;
                 Ok(if choice.approve { "Done" } else { "Declined" }.into())
             }),
+            ("POST", "/listen") => self.listen(),
+            ("POST", "/heard") => self.heard(),
+            ("POST", "/say") => {
+                self.speaker.say(&request.body);
+                Ok(String::new())
+            }
+            ("POST", "/quiet") => {
+                self.speaker.quiet();
+                Ok(String::new())
+            }
             ("POST", "/apps") => read(&request.body).and_then(|allow| self.allow_apps(allow)),
             ("POST", "/draft") => read(&request.body).and_then(open_draft),
             ("POST", "/documents") => self.choose_folder(),
@@ -306,7 +325,8 @@ impl Server {
             .map(|job| json!({"kind": "job", "id": job.id, "text": job.describe(), "schedule": job.schedule}))
             .collect();
         let state = json!({"mail": self.toolbox.mail.is_connected(), "jobs": jobs,
-                           "folders": self.toolbox.documents.chosen(), "apps": self.toolbox.apps_allowed.exists()});
+                           "folders": self.toolbox.documents.chosen(), "apps": self.toolbox.apps_allowed.exists(),
+                           "voice": aid_voice::is_installed(Path::new(aid_models::FOLDER))});
         respond(stream, "200 OK", "application/json", "", &state.to_string())
     }
 
@@ -333,6 +353,18 @@ impl Server {
         let job = queue.approve(choice.id, &aid_cron::units_folder(Path::new(&home)))?;
         aid_cron::start_timer(&job)?;
         Ok("Approved".into())
+    }
+
+    /// Opens the microphone, and stops talking so it does not hear itself.
+    fn listen(&self) -> io::Result<String> {
+        self.speaker.quiet();
+        *self.recorder.lock().unwrap() = Some(Recorder::start()?);
+        Ok(String::new())
+    }
+
+    fn heard(&self) -> io::Result<String> {
+        let recorder = self.recorder.lock().unwrap().take();
+        recorder.ok_or_else(|| io::Error::other("The microphone is off."))?.into_text(Path::new(aid_models::FOLDER))
     }
 
     fn allow_apps(&self, allow: bool) -> io::Result<String> {

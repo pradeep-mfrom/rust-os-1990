@@ -6,7 +6,6 @@ members = [
     "crates/aid-sandbox",
     "crates/aid-mail",
     "crates/aid-cron",
-    "crates/aid-ocr",
     "crates/aid-voice",
     "crates/aid-ui",
     "crates/aid-browser",

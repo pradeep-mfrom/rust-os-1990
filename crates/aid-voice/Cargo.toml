@@ -5,4 +5,4 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-# Zero external dependencies in core state machine; wire PipeWire + `ort` + whisper.cpp on Linux.
+aid-models = { path = "../aid-models" }

@@ -1,50 +1,13 @@
-//! aid-llm — Single shared `llama.cpp` Vulkan client config & typed JSON-Schema tool catalog.
+//! aid-llm — Talks to the shared `llama.cpp` server and lists the typed tools the model may use.
 //!
 //! Security invariants:
-//! - One shared `llama.cpp` server only (`DRI_PRIME=1`, Radeon Pro 4 GB VRAM, loopback/UDS).
+//! - The model is only reached over a Unix socket on this computer.
 //! - NO raw bash/shell tool in the catalog.
 //! - Every tool call must use GBNF / JSON-Schema constrained decoding.
 
 mod client;
 
 pub use client::{describe_tools, Model, Reply, ToolCall};
-
-#[derive(Debug, Clone)]
-pub struct LlamaVulkanConfig {
-    pub endpoint: String,
-    pub dri_prime: u8,
-    pub hot_model_path: String,
-    pub ctx_size: u32,
-    pub idle_evict_secs: u64,
-    pub constrained_json: bool,
-}
-
-impl Default for LlamaVulkanConfig {
-    fn default() -> Self {
-        Self {
-            endpoint: "unix:///run/aid/llama.sock".to_string(),
-            dri_prime: 1, // Wake Radeon Pro 4 GB only for the LLM worker.
-            hot_model_path: "/models/qwen-tool-3b-q4_k_m.gguf".to_string(),
-            ctx_size: 4096,
-            idle_evict_secs: 180,
-            constrained_json: true,
-        }
-    }
-}
-
-impl LlamaVulkanConfig {
-    pub fn validate(&self) -> Result<(), &'static str> {
-        let local = self.endpoint.starts_with("unix://")
-            || self.endpoint.starts_with("http://127.0.0.1:");
-        if !local {
-            return Err("aid-llm endpoint must be local Unix socket or 127.0.0.1");
-        }
-        if !self.constrained_json {
-            return Err("GBNF/JSON-schema constrained decoding must stay enabled for tool calling");
-        }
-        Ok(())
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ToolSpec {
@@ -124,20 +87,6 @@ pub fn validate_tool_call(name: &str, json_args: &str) -> Result<&'static ToolSp
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn enforces_local_endpoint_and_constrained_json() {
-        let cfg = LlamaVulkanConfig::default();
-        assert!(cfg.validate().is_ok());
-
-        let mut remote = LlamaVulkanConfig::default();
-        remote.endpoint = "https://api.example.com/v1".to_string();
-        assert!(remote.validate().is_err());
-
-        let mut unconstrained = LlamaVulkanConfig::default();
-        unconstrained.constrained_json = false;
-        assert!(unconstrained.validate().is_err());
-    }
 
     #[test]
     fn catalog_contains_only_typed_tools_and_no_shell() {

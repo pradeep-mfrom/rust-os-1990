@@ -10,12 +10,10 @@ use aid_core::conversation;
 use aid_core::tools::{update_documents, Toolbox};
 use aid_cron::{CronQueue, JobTemplate};
 use aid_guard::Guard;
-use aid_llm::{LlamaVulkanConfig, Model, TOOL_CATALOG};
+use aid_llm::{Model, TOOL_CATALOG};
 use aid_mail::account;
-use aid_ocr::OcrConfig;
 use aid_sandbox::SandboxPolicy;
 use aid_models::Profile;
-use aid_voice::VoiceConfig;
 use rustguard::{proxy, PrivacyGateway, PrivacyMode};
 
 fn main() {
@@ -33,6 +31,7 @@ fn main() {
         "serve-ipc" => cmd_serve_ipc(&args[2..]),
         "sandbox-selftest" => cmd_sandbox_selftest(),
         "tools" => cmd_tools(),
+        "look" => finish(cmd_look(&args[2..])),
         "privacy" => finish(home().and_then(|home| aid_guard::print_record(&Guard::in_home(&home), &mut io::stdout()))),
         "models" => finish(cmd_models(&args[2..])),
         "mail" => finish(cmd_mail(&args[2..])),
@@ -46,19 +45,15 @@ fn main() {
 }
 
 fn cmd_status() {
-    let sb = SandboxPolicy::ai_worker_default();
-    let ocr = OcrConfig::default();
-    let voice = VoiceConfig::default();
-    let llm = LlamaVulkanConfig::default();
-
-    println!("A1990 Rust-First Local-Only AI OS — System Status");
-    println!("--------------------------------------------------");
-    println!("sandbox   : ok={} (net={}, tmpfs={})", sb.validate().is_ok(), sb.allow_network, sb.scratch_tmpfs.display());
-    println!("rustguard : mode=Maximum (two-way PII mask + secret block)");
-    println!("llm       : ok={} endpoint={} gpu=DRI_PRIME={} evict={}s", llm.validate().is_ok(), llm.endpoint, llm.dri_prime, llm.idle_evict_secs);
-    println!("ocr       : ok={} engine=OCRia-nano-1 use_gpu={}", ocr.validate().is_ok(), ocr.use_gpu);
-    println!("voice     : ok={} trigger={:?} tts={:?} use_gpu={}", voice.validate().is_ok(), voice.trigger, voice.tts, voice.use_gpu);
-    println!("tools     : {} allowlisted typed tools (no raw bash)", TOOL_CATALOG.len());
+    let sandbox = SandboxPolicy::ai_worker_default();
+    let models = aid_models::models(Profile::Lean);
+    let folder = Path::new(aid_models::FOLDER);
+    let there = models.iter().filter(|model| folder.join(&model.file).exists()).count();
+    println!("sandbox  : ok={} (network={})", sandbox.validate().is_ok(), sandbox.allow_network);
+    println!("models   : {there} of {} downloaded", models.len());
+    println!("model    : {}", if model().is_ready() { "loaded" } else { "not loaded" });
+    println!("voice    : {}", if aid_voice::is_installed(folder) { "ready" } else { "not downloaded" });
+    println!("tools    : {} typed tools, none of them a shell", TOOL_CATALOG.len());
 }
 
 fn cmd_guard(rest: &[String]) {
@@ -197,6 +192,12 @@ fn cmd_documents(rest: &[String]) -> io::Result<()> {
     }
 }
 
+/// Shows a window as the assistant would see it, or the list of windows.
+fn cmd_look(rest: &[String]) -> io::Result<()> {
+    println!("{}", aid_ui::Desktop::connect()?.look(&rest.join(" "), &mut aid_ui::Sight::default())?);
+    Ok(())
+}
+
 fn cmd_pending() -> io::Result<()> {
     for job in CronQueue::open(&aid_cron::queue_file(&home()?))?.pending()? {
         println!("{} | {} | {}", job.id, job.schedule, job.describe());
@@ -323,7 +324,7 @@ fn cmd_models(rest: &[String]) -> io::Result<()> {
 fn print_help() {
     println!("aid — A1990 Rust-First Local-Only AI OS CLI");
     println!("Commands:");
-    println!("  status                Verify invariants across all subsystems");
+    println!("  status                What is installed and running");
     println!("  guard <text>          Run rustguard outbound masking & secret check");
     println!("  guard-proxy [addr]    Start loopback-only rustguard HTTP proxy (default 127.0.0.1:7799)");
     println!("  proxy-selftest        Run live loopback HTTP masking (200) & secret block (403) test");
@@ -335,6 +336,7 @@ fn print_help() {
     println!("  documents <list|add|remove|update>  Choose the folders the assistant may search");
     println!("  pending               List jobs the assistant suggested");
     println!("  approve|reject <n>    Decide about one of them");
+    println!("  look [window]         Show what the assistant sees of an open window");
     println!("  privacy               Show what the privacy filter hid, without the details");
     println!("  tools                 List allowlisted typed LLM tools");
     println!("  models <list|verify|fetch> [--profile lean|full]  The model files in /models");

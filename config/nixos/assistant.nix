@@ -18,6 +18,12 @@ let
   lean = lib.filter (model: model.profile == "lean") models;
   size = lib.foldl' (sum: model: sum + model.size) 0 lean;
 
+  # Only for sound we recorded ourselves, so without the video tools.
+  whisper = pkgs.whisper-cpp.override {
+    withFFmpegSupport = false;
+    withSDL = false;
+  };
+
   window = pkgs.stdenvNoCC.mkDerivation {
     name = "assistant-window";
     dontUnpack = true;
@@ -32,7 +38,7 @@ let
 
   open = pkgs.writeShellApplication {
     name = "assistant";
-    runtimeInputs = [ pkgs.zenity window ];
+    runtimeInputs = [ pkgs.glib.bin pkgs.zenity window ];
     runtimeEnv = {
       # The download is complete when every file is there.
       A1990_MODELS = lib.concatMapStringsSep " " (model: "/models/${model.file}") lean;
@@ -49,6 +55,13 @@ let
     icon = "org.a1990.Assistant";
     categories = [ "Utility" ];
   };
+
+  # Super+V talks to the assistant. Settings lists it with the other shortcuts.
+  shortcut = pkgs.writeTextDir "share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom" ''
+    {
+        (modifiers: [Super], key: "v", description: Some("Talk to the assistant")): Spawn("assistant --talk"),
+    }
+  '';
 
   confined = {
     User = "aid";
@@ -115,7 +128,7 @@ let
   };
 in
 {
-  environment.systemPackages = [ open launcher ];
+  environment.systemPackages = [ open launcher shortcut ];
 
   imports = [
     { systemd = modelService {
@@ -177,7 +190,12 @@ in
   # Runs as you, because it reads your mail and writes your reminders.
   systemd.user.services.a1990-assistant = {
     description = "Chat page, privacy filter and tools for the assistant";
-    path = [ "/run/current-system/sw" ];
+    path = [
+      "/run/current-system/sw"
+      pkgs.pipewire # the microphone and the loudspeaker
+      whisper
+      pkgs.sherpa-onnx
+    ];
     serviceConfig = {
       ExecStart = "${lib.getExe aid} chat-server 127.0.0.1:7799 /run/a1990-model.sock %t/a1990-assistant.key";
       NoNewPrivileges = true;

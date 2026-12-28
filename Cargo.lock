@@ -85,6 +85,8 @@ dependencies = [
  "aid-guard",
  "aid-llm",
  "aid-mail",
+ "aid-models",
+ "aid-voice",
  "rustguard",
  "serde",
  "serde_json",
@@ -101,7 +103,6 @@ dependencies = [
  "aid-llm",
  "aid-mail",
  "aid-models",
- "aid-ocr",
  "aid-sandbox",
  "aid-ui",
  "aid-voice",
@@ -183,10 +184,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aid-ocr"
-version = "0.1.0"
-
-[[package]]
 name = "aid-sandbox"
 version = "0.1.0"
 
@@ -200,6 +197,9 @@ dependencies = [
 [[package]]
 name = "aid-voice"
 version = "0.1.0"
+dependencies = [
+ "aid-models",
+]
 
 [[package]]
 name = "arc-swap"

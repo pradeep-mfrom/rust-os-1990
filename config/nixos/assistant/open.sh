@@ -1,6 +1,19 @@
 # Opens the assistant: gets the model the first time, starts the chat page and
 # shows the window. The model leaves memory by itself soon after.
 
+wish=""
+[ "${1:-}" = --talk ] && wish=talk
+
+# One window is enough; a second start only wakes the first.
+if busctl --user status org.a1990.Assistant > /dev/null 2>&1; then
+  if [ -n "$wish" ]; then
+    gapplication action org.a1990.Assistant talk
+  else
+    gapplication launch org.a1990.Assistant
+  fi
+  exit
+fi
+
 key="$XDG_RUNTIME_DIR/a1990-assistant.key"
 trap 'systemctl --user stop a1990-assistant' EXIT
 
@@ -28,4 +41,4 @@ if [ ! -s "$key" ]; then
   zenity --error --title Assistant --width 440 --text "The assistant could not start."
   exit 1
 fi
-assistant-window http://127.0.0.1:7799/ "$key"
+assistant-window http://127.0.0.1:7799/ "$key" ${wish:+"$wish"}

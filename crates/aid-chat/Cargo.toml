@@ -5,6 +5,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+aid-models = { path = "../aid-models" }
+aid-voice = { path = "../aid-voice" }
 aid-guard = { path = "../aid-guard" }
 rustguard = { path = "../rustguard" }
 aid-core = { path = "../aid-core" }

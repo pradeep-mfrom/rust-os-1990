@@ -30,6 +30,8 @@
   button { font: inherit; font-weight: 600; height: 40px; padding: 0 24px; border: 0; border-radius: 20px; background: var(--accent); color: var(--on-accent); }
   button:disabled { background: var(--button); color: var(--quiet); }
   button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  #talk { background: var(--button); color: var(--text); }
+  #talk[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
   .copy { font-size: 14px; font-weight: 500; height: 32px; padding: 0 16px; border-radius: 16px; background: var(--button); color: var(--text); }
   .copy:hover { background: var(--line); }
   .offers { flex-wrap: wrap; display: flex; gap: 8px; margin: 0 0 16px; }
@@ -52,12 +54,15 @@
 </main>
 <form id="form">
   <textarea id="text" rows="1" aria-label="Message" placeholder="Ask something" autofocus></textarea>
+  <button id="talk" type="button" aria-pressed="false" hidden>Talk</button>
   <button id="send" disabled>Send</button>
 </form>
 <script>
   const log = document.getElementById("log"), text = document.getElementById("text");
   const send = document.getElementById("send"), form = document.getElementById("form");
-  const headers = { "X-Key": location.hash.slice(1) };
+  const talk = document.getElementById("talk");
+  const [key, wish] = location.hash.slice(1).split("&");
+  const headers = { "X-Key": key };
   const history = [];
 
   function element(tag, className, content = "") {
@@ -71,7 +76,7 @@
     return node;
   }
 
-  const post = (path, body) => fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+  const post = (path, body) => fetch(path, { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body) });
 
   // A button that does one thing once and says how it went.
   function action(label, className, status, work) {
@@ -216,17 +221,59 @@
       await new Promise(done => setTimeout(done, 1000));
     document.getElementById("status").remove();
     send.disabled = false;
+    talk.hidden = !state.voice;
+    if (wish === "talk") toggleTalk();
   }
+
+  // Push to talk: once to open the microphone, once more when done. Spoken
+  // questions get spoken answers.
+  let spoken = false;
+  async function toggleTalk() {
+    if (talk.hidden || talk.disabled || send.disabled) return;
+    const listening = talk.getAttribute("aria-pressed") === "true";
+    talk.disabled = true;
+    try {
+      if (!listening) {
+        const reply = await post("/listen", "");
+        if (!reply.ok) throw await reply.text();
+        talk.setAttribute("aria-pressed", "true");
+        talk.textContent = "Done";
+        text.placeholder = "Listening…";
+        return;
+      }
+      talk.setAttribute("aria-pressed", "false");
+      talk.textContent = "Talk";
+      text.placeholder = "Writing down what you said…";
+      const reply = await post("/heard", "");
+      if (!reply.ok) throw await reply.text();
+      text.value = await reply.text();
+      spoken = true;
+      talk.disabled = false;
+      form.requestSubmit();
+    } catch (problem) {
+      show(element("p", "note", typeof problem === "string" ? problem : "Talking did not work. Try again."));
+    } finally {
+      talk.disabled = false;
+      if (talk.textContent === "Talk") text.placeholder = "Ask something";
+    }
+  }
+  talk.addEventListener("click", toggleTalk);
+
+  // Where the last finished sentence ends, to read an answer while it is written.
+  const sentenceEnd = words => Math.max(...[...words.matchAll(/[.!?:]\s/g)].map(match => match.index + 1), 0);
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
+    const aloud = spoken;
+    spoken = false;
+    post("/quiet", "");
     const question = text.value.trim();
     if (!question || send.disabled) return;
     send.disabled = true;
     text.value = "";
     show(element("div", "message mine", question));
     const answer = show(element("div", "message", "…"));
-    let full = "";
+    let full = "", said = 0;
     const note = words => show(element("p", "note", words), answer);
     try {
       const reply = await post("/chat", [...history, { role: "user", text: question }]);
@@ -250,11 +297,17 @@
           if (event.words) {
             const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
             answer.textContent = full += event.words;
+            const end = aloud ? sentenceEnd(full) : 0;
+            if (end > said) {
+              post("/say", full.slice(said, end));
+              said = end;
+            }
             if (atEnd) log.scrollTop = log.scrollHeight;
           }
         }
       }
       if (failed) throw failed;
+      if (aloud) post("/say", full.slice(said));
       if (!full) answer.textContent = "";
       const copy = element("button", "copy", "Copy");
       copy.addEventListener("click", async () => {
