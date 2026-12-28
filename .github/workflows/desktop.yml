@@ -99,12 +99,8 @@ jobs:
         run: |
           shopt -s nullglob
           films=(screenshots/*.ppm)
-          [ ${#films[@]} = 0 ] || nix shell nixpkgs#imagemagick -c mogrify -format jpg -quality 80 -resize 60% "${films[@]}"
+          [ ${#films[@]} = 0 ] || nix shell nixpkgs#imagemagick -c mogrify -format jpg -resize 50% "${films[@]}"
           rm -f screenshots/*.ppm
-      - name: DEBUG pictures in the log
-        if: always()
-        run: |
-          nix shell nixpkgs#imagemagick -c bash -c 'for f in screenshots/*.png; do echo "PIC $(basename "$f") $(magick "$f" -quality 82 jpg:- | base64 -w0)"; done; last=; for f in screenshots/film-app*.jpg; do [ -e "$f" ] || continue; now=$(md5sum < "$f"); [ "$now" = "$last" ] || echo "PIC $(basename "$f" .jpg).png $(base64 -w0 "$f")"; last=$now; done; true'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
