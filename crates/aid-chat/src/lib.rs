@@ -95,6 +95,8 @@ struct Server {
     guard: Guard,
     gateway: Mutex<PrivacyGateway>,
     model: Model,
+    /// Slower, for those who downloaded it.
+    larger_model: Model,
     toolbox: Toolbox,
     recorder: Mutex<Option<Recorder>>,
     speaker: Speaker,
@@ -137,6 +139,7 @@ fn serve_on(listener: TcpListener, key: String, model: Model, toolbox: Toolbox, 
         gateway: Mutex::new(guard.open()),
         guard,
         model,
+        larger_model: Model::new("/run/a1990-model-large.sock"),
         toolbox,
         recorder: Mutex::new(None),
         // The person's runtime folder is in RAM.
@@ -284,7 +287,8 @@ impl Server {
             ("GET", "/ready") if self.model.is_ready() => return say(&mut stream, "200 OK", "ready"),
             ("GET", "/ready") => return say(&mut stream, "503 Service Unavailable", "loading"),
             ("GET", "/state") => return self.state(&mut stream),
-            ("POST", "/chat") => return self.chat(&mut stream, &request.body),
+            ("POST", "/chat") => return self.chat(&self.model, &mut stream, &request.body),
+            ("POST", "/chat-larger") => return self.chat(&self.larger_model, &mut stream, &request.body),
             ("GET", "/privacy") => return self.privacy(&mut stream),
             ("POST", "/privacy") => read(&request.body).and_then(|settings| self.set_privacy(&settings)),
             ("POST", "/forget") => {
@@ -326,6 +330,7 @@ impl Server {
             .collect();
         let state = json!({"mail": self.toolbox.mail.is_connected(), "jobs": jobs,
                            "folders": self.toolbox.documents.chosen(), "apps": self.toolbox.apps_allowed.exists(),
+                           "larger_model": aid_models::installed(Path::new(aid_models::FOLDER), "chat-large").is_some(),
                            "voice": aid_voice::is_installed(Path::new(aid_models::FOLDER))});
         respond(stream, "200 OK", "application/json", "", &state.to_string())
     }
@@ -406,7 +411,7 @@ impl Server {
     }
 
     /// Answers with one JSON object per line, as things happen.
-    fn chat(&self, stream: &mut TcpStream, body: &str) -> io::Result<()> {
+    fn chat(&self, model: &Model, stream: &mut TcpStream, body: &str) -> io::Result<()> {
         let Some(messages) = parse_messages(body) else {
             return say(stream, "400 Bad Request", "Bad request");
         };
@@ -446,7 +451,7 @@ impl Server {
             writeln!(stream, "{line}")
         };
         let turn = conversation::run(
-            &self.model,
+            model,
             &self.gateway,
             &self.toolbox,
             conversation,

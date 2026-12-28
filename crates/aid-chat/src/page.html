@@ -31,7 +31,7 @@
   button:disabled { background: var(--button); color: var(--quiet); }
   button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   #talk { background: var(--button); color: var(--text); }
-  #talk[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+  #talk[aria-pressed=true], .copy[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
   .copy { font-size: 14px; font-weight: 500; height: 32px; padding: 0 16px; border-radius: 16px; background: var(--button); color: var(--text); }
   .copy:hover { background: var(--line); }
   .offers { flex-wrap: wrap; display: flex; gap: 8px; margin: 0 0 16px; }
@@ -64,6 +64,7 @@
   const [key, wish] = location.hash.slice(1).split("&");
   const headers = { "X-Key": key };
   const history = [];
+  let chat = "/chat";
 
   function element(tag, className, content = "") {
     return Object.assign(document.createElement(tag), { className, textContent: content });
@@ -216,6 +217,16 @@
     offers.append(setUp("Search documents", () => folderCard(state.folders)));
     offers.append(setUp("Use apps", () => appsCard(state.apps)));
     offers.append(setUp("Privacy", privacyCard));
+    if (state.larger_model) {
+      const larger = element("button", "copy", "Better, slower answers");
+      larger.setAttribute("aria-pressed", "false");
+      larger.addEventListener("click", () => {
+        const on = chat === "/chat";
+        chat = on ? "/chat-larger" : "/chat";
+        larger.setAttribute("aria-pressed", String(on));
+      });
+      offers.append(larger);
+    }
     show(offers);
     while (!(await fetch("/ready", { headers }).then(reply => reply.ok, () => false)))
       await new Promise(done => setTimeout(done, 1000));
@@ -276,7 +287,7 @@
     let full = "", said = 0;
     const note = words => show(element("p", "note", words), answer);
     try {
-      const reply = await post("/chat", [...history, { role: "user", text: question }]);
+      const reply = await post(chat, [...history, { role: "user", text: question }]);
       if (!reply.ok) {
         answer.className = "message note";
         answer.textContent = await reply.text();

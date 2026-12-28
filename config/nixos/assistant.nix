@@ -85,7 +85,7 @@ let
   # A model behind a door: the first connection to `socket` loads the model, and
   # the door closes again once nobody has used it for three minutes. Only then
   # does the model leave memory.
-  modelService = { name, description, socket, file, run, extra ? { } }: {
+  modelService = { name, description, socket, file, run, unit ? { }, extra ? { } }: {
     sockets."${name}-door" = {
       description = "Way to: ${description}";
       wantedBy = [ "sockets.target" ];
@@ -111,7 +111,7 @@ let
       unitConfig = {
         ConditionPathExists = file;
         StopWhenUnneeded = true; # ends with the door
-      };
+      } // unit;
       environment.XDG_CACHE_HOME = "/run/aid/cache"; # in memory
       serviceConfig = lib.recursiveUpdate (confined // {
         ExecStart = lib.getExe (pkgs.writeShellApplication {
@@ -126,35 +126,49 @@ let
       }) extra;
     };
   };
+
+  languageModel = { name, description, role, unit ? { }, extra ? { } }: modelService {
+    inherit name description unit;
+    socket = "/run/${name}.sock";
+    file = path role;
+    run = socket: ''
+      # Only the Radeon's driver, so the model never lands on the Intel GPU or a
+      # software renderer. Without a Radeon it runs on the processor.
+      export VK_DRIVER_FILES=/run/opengl-driver/share/vulkan/icd.d/radeon_icd.x86_64.json
+      gpu=()
+      for supply in /sys/class/power_supply/*/online; do
+        # On battery the Radeon stays asleep, because it draws a lot of power.
+        if [ -e "$supply" ] && [ "$(cat "$supply")" = 0 ]; then gpu=(--device none); fi
+      done
+      exec llama-server --host ${socket} --model ${path role} \
+        --ctx-size 8192 --parallel 1 --no-ui --jinja "''${gpu[@]}"
+    '';
+    # The graphics cards and nothing else.
+    extra = {
+      PrivateDevices = false;
+      DevicePolicy = "closed";
+      DeviceAllow = [ "char-drm rw" ];
+      SupplementaryGroups = [ "render" "video" ];
+    } // extra;
+  };
 in
 {
   environment.systemPackages = [ open launcher shortcut ];
 
   imports = [
-    { systemd = modelService {
+    { systemd = languageModel {
       name = "a1990-model";
       description = "Language model for the assistant";
-      socket = "/run/a1990-model.sock";
-      file = path "chat";
-      run = socket: ''
-        # Only the Radeon's driver, so the model never lands on the Intel GPU or a
-        # software renderer. Without a Radeon it runs on the processor.
-        export VK_DRIVER_FILES=/run/opengl-driver/share/vulkan/icd.d/radeon_icd.x86_64.json
-        gpu=()
-        for supply in /sys/class/power_supply/*/online; do
-          # On battery the Radeon stays asleep, because it draws a lot of power.
-          if [ -e "$supply" ] && [ "$(cat "$supply")" = 0 ]; then gpu=(--device none); fi
-        done
-        exec llama-server --host ${socket} --model ${path "chat"} \
-          --ctx-size 8192 --parallel 1 --no-ui --jinja "''${gpu[@]}"
-      '';
-      # The graphics cards and nothing else.
-      extra = {
-        PrivateDevices = false;
-        DevicePolicy = "closed";
-        DeviceAllow = [ "char-drm rw" ];
-        SupplementaryGroups = [ "render" "video" ];
-      };
+      role = "chat";
+    }; }
+    # Only for those who ran: sudo aid models fetch --profile full
+    { systemd = languageModel {
+      name = "a1990-model-large";
+      description = "Larger language model for the assistant";
+      role = "chat-large";
+      # There is memory for one of them at a time.
+      unit.Conflicts = "a1990-model.service";
+      extra.MemoryMax = "9G";
     }; }
     { systemd = modelService {
       name = "a1990-embed";

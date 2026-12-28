@@ -2,7 +2,7 @@
 # refused if its contents differ. None of them is part of the installer.
 #
 #   aid models fetch --profile lean   what the assistant needs (about 3.2 GB)
-#   aid models fetch --profile full   adds the optional larger ones
+#   aid models fetch --profile full   adds a larger, slower language model (5.7 GB)
 #
 # `file` is the name under /models. An archive becomes a folder of that name.
 
@@ -96,14 +96,4 @@ file = "Qwen3.5-9B-Q4_K_M.gguf"
 url = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf"
 sha256 = "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
 size = 5680522464
-license = "Apache-2.0"
-
-[[models]]
-name = "Code completion"
-role = "code"
-profile = "full"
-file = "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
-url = "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/f86cb2c1fa58255f8052cc32aeede1b7482d4361/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
-sha256 = "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046"
-size = 1117320768
 license = "Apache-2.0"
