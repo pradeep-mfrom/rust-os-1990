@@ -71,7 +71,8 @@ impl Recorder {
             .arg(vad)
             .arg("--model")
             .arg(listen)
-            .args(["--file", "-"])
+            // Reading from a pipe, it only prints the text when asked for a text file.
+            .args(["--file", "-", "--output-txt"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

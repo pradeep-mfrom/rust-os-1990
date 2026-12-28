@@ -26,7 +26,7 @@ jobs:
           sudo apt-get install -y sox > /dev/null 2>&1
           sox q24.wav -r 16000 short.wav; sox q24.wav -r 16000 padded.wav pad 7 1
           for f in short padded; do
-            for o in "" "--no-prints" "--vad --vad-model vad.bin" "--vad --vad-model vad.bin --vad-speech-pad-ms 300" "--no-prints --no-timestamps --threads 6 --no-gpu --vad --vad-model vad.bin"; do
+            for o in "--no-prints --no-timestamps --threads 6 --no-gpu --vad --vad-model vad.bin --output-txt"; do
               echo "RESULT $f [$o]"
               w/bin/whisper-cli --model m.bin $o --file - < $f.wav 2> err | sed 's/^/RESULT   /' || true
               tail -2 err | sed 's/^/ERR /'
