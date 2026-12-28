@@ -24,9 +24,25 @@
     };
 
   script = ''
+    import contextlib
     import json
+    import re
     import shlex
     import time
+
+
+    problems: list[str] = []
+
+
+    @contextlib.contextmanager
+    def skill(name):
+        """A subtest whose failure does not hide how the others do."""
+        try:
+            with subtest(name):
+                yield
+        except Exception as problem:
+            machine.screenshot("problem-" + re.sub("[^a-z]+", "-", name.lower()))
+            problems.append(f"{name}: {problem}")
 
 
     def as_me(command):

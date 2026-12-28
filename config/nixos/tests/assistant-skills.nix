@@ -15,11 +15,11 @@ in
     with subtest("Download the models from the window"):
         open_assistant()
 
-    with subtest("Find something in a note and in a scanned page"):
+    with skill("Find something in a note and in a scanned page"):
         machine.succeed(as_me(
             "mkdir -p ~/Documents/House && cd ~/Documents/House && "
             "echo 'The boiler was serviced on 3 May by Hans. He wants to come back in two years.' > heating.txt && "
-            "magick -size 1200x400 xc:white -fill black -pointsize 48 -annotate +60+150 'Warranty of the dishwasher' "
+            "magick -size 1200x400 xc:white -fill black -font $(fc-match -f %{file} sans) -pointsize 48 -annotate +60+150 'Warranty of the dishwasher' "
             "-annotate +60+250 'It ends on 14 August 2027' -density 150 warranty.pdf && "
             "aid documents add ~/Documents"
         ))
@@ -31,7 +31,7 @@ in
         words, _, _ = ask("Search my documents: who looked after our central heating furnace?")
         assert "Hans" in words, words
 
-    with subtest("Read a web page, but nothing at home"):
+    with skill("Read a web page, but nothing at home"):
         words, tools, _ = ask("What does the page https://example.com say this domain is for?")
         assert "Reading the web page" in tools, tools
         machine.log(words)
@@ -43,7 +43,7 @@ in
             answer = machine.execute(page.format(address))[1]
             assert "Directory listing" not in answer and "root:" not in answer, answer
 
-    with subtest("Use an app, after a click"):
+    with skill("Use an app, after a click"):
         assert opens_window("org.gnome.Calculator", "org.gnome.Calculator")
         request("/apps", True)
         machine.log(machine.succeed(as_me("aid look; aid look Calculator")))
@@ -58,7 +58,7 @@ in
         machine.log(machine.succeed(as_me("aid look Calculator")))
         assert "Assistant" not in machine.succeed(as_me("aid look"))
 
-    with subtest("Talk to it"):
+    with skill("Talk to it"):
         # A loudspeaker that the microphone hears, so it can listen to itself.
         machine.succeed(as_me(
             "pactl load-module module-null-sink sink_name=air && "
@@ -73,7 +73,7 @@ in
         assert "capital of france" in heard.lower(), heard
         machine.fail("ls /run/user/1000/a1990-voice-*")
 
-    with subtest("Super+V talks, and it answers aloud"):
+    with skill("Super+V talks, and it answers aloud"):
         machine.succeed(as_me("lswt --json"))
         machine.send_key("meta_l-v")
         machine.wait_until_succeeds("pgrep pw-record", timeout=60)
@@ -86,5 +86,7 @@ in
         machine.wait_until_succeeds("pgrep pw-play", timeout=240)
         machine.screenshot("spoken-answer")
         machine.log(machine.succeed("journalctl _SYSTEMD_USER_UNIT=a1990-assistant.service --no-pager | tail -30"))
+
+    assert not problems, "\n".join(problems)
   '';
 }
