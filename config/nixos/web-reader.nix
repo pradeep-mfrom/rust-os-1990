@@ -11,7 +11,7 @@ let
     runtimeInputs = [ moli ];
     text = ''
       IFS= read -r url
-      exec moli fetch --dump markdown --wait done --timeout-ms 45000 \
+      exec moli fetch --dump markdown --wait "done" --timeout-ms 45000 \
         --block-private-networks --block-host-file-access -- "$url"
     '';
   };
