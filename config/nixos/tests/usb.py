@@ -314,7 +314,9 @@ def main():
         part = stick.succeed("a1990-install list").split("\t")[0]
         if attempt:
             stick.succeed(
-                f"printf %s {shlex.quote(PASSWORD)} | cryptsetup open --key-file - {part} a1990"
+                # Only the installer itself has cryptsetup at hand.
+                "cryptsetup=$(ls /nix/store/*-cryptsetup-*/bin/cryptsetup | head -n 1); "
+                f"printf %s {shlex.quote(PASSWORD)} | $cryptsetup open --key-file - {part} a1990"
                 " && mount /dev/mapper/a1990 /mnt"
             )
         # In the background, so that a failure can show how far it got.
