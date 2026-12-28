@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Ours is patched (config/nixos/motion), so it is not in the public cache.
-  window-manager:
-    name: Window manager
+  # The window manager and container engine, which the public cache lacks.
+  compiled:
+    name: Compile our own parts
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -25,37 +25,21 @@ jobs:
       - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
       - name: Identify it
         id: identify
-        run: echo "path=$(basename "$(nix eval --raw ./config/nixos#window-manager)")" >> "$GITHUB_OUTPUT"
+        run: echo "path=$(basename "$(nix eval --raw ./config/nixos#compiled)")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache
         with:
-          path: window-manager-cache
+          path: compiled-cache
           key: ${{ steps.identify.outputs.path }}
       - name: Compile
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          nix build ./config/nixos#window-manager --out-link window-manager
-          nix copy --to "file://$PWD/window-manager-cache?compression=zstd" ./window-manager
-
-  pins:
-    name: DEBUG pins
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          cd "$(mktemp -d)"
-          for r in TwinSunsLLC/multilingual-e5-small-gguf cstr/multilingual-e5-small-GGUF keisuke-miyako/multilingual-e5-small-gguf-q8_0 onnx-community/distilbert-NER-ONNX dslim/distilbert-NER onnx-community/bert-small-NER-ONNX Xenova/distilbert-base-multilingual-cased-ner-hrl onnx-community/NeuroBERT-NER-ONNX; do
-            echo "PIN repo $r $(curl -s https://huggingface.co/api/models/$r | jq -r '[.sha,.cardData.license]|@tsv')"
-            curl -s "https://huggingface.co/api/models/$r/tree/main?recursive=true" | jq -r '.[]?|["PIN",.path,.size,.lfs.oid?]|@tsv' | head -40
-          done
-          curl -sG https://huggingface.co/api/models --data-urlencode "search=NER-ONNX" -d 'sort=downloads&limit=30' | jq -r '.[]|["PIN",.id,.downloads]|@tsv'
-          b=https://github.com/k2-fsa/sherpa-onnx/releases/download
-          for f in tts-models/kokoro-int8-en-v0_19 tts-models/kokoro-int8-multi-lang-v1_0 tts-models/kokoro-int8-multi-lang-v1_1 tts-models/vits-piper-en_US-amy-low tts-models/vits-piper-en_US-lessac-low-int8; do
-            curl -fsSLO $b/$f.tar.bz2 && echo "PIN $f $(stat -c %s $(basename $f).tar.bz2) $(sha256sum $(basename $f).tar.bz2)" && tar tjf $(basename $f).tar.bz2 | grep -v espeak-ng-data/ | head -20
-          done
+          nix build ./config/nixos#compiled --out-link compiled
+          nix copy --to "file://$PWD/compiled-cache?compression=zstd" ./compiled
 
   test:
     name: ${{ matrix.name }}
-    needs: window-manager
+    needs: compiled
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -72,6 +56,8 @@ jobs:
             target: checks.x86_64-linux.lock.driver
           - name: App store installs an app
             target: store-test
+          - name: Containers run
+            target: containers-test
           - name: Assistant answers offline
             target: assistant-test
     steps:
@@ -83,13 +69,13 @@ jobs:
           df -h /
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: window-manager-cache
-          key: ${{ needs.window-manager.outputs.path }}
+          path: compiled-cache
+          key: ${{ needs.compiled.outputs.path }}
           fail-on-cache-miss: true
-      - name: Take over the compiled window manager
+      - name: Take over the compiled parts
         run: |
-          sudo "$(command -v nix)" copy --no-check-sigs --from "file://$PWD/window-manager-cache" "/nix/store/${{ needs.window-manager.outputs.path }}"
-          rm -rf window-manager-cache
+          sudo "$(command -v nix)" copy --no-check-sigs --from "file://$PWD/compiled-cache" "/nix/store/${{ needs.compiled.outputs.path }}"
+          rm -rf compiled-cache
       - name: Turn on hardware virtualisation
         run: sudo chmod 666 /dev/kvm
       - name: Build

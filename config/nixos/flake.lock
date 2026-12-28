@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "kiri": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797928625,
+        "narHash": "sha256-r1EHsQOJaAc1Dk74EA97WdsZB0dZ8bgaAz6eUkJt39Y=",
+        "type": "tarball",
+        "url": "https://github.com/libracoder/kiri/archive/refs/tags/v0.3.4.tar.gz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://github.com/libracoder/kiri/archive/refs/tags/v0.3.4.tar.gz"
+      }
+    },
     "nixos-hardware": {
       "inputs": {
         "nixpkgs": [
@@ -49,6 +66,7 @@
     },
     "root": {
       "inputs": {
+        "kiri": "kiri",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",
         "nixpkgs-kernel": "nixpkgs-kernel"

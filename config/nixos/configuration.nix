@@ -45,6 +45,7 @@ in
     ./ai-runtime.nix
     ./assistant.nix
     ./backup.nix
+    ./containers.nix
     ./documents.nix
     ./look/look.nix
     ./mail.nix
@@ -188,8 +189,6 @@ in
     rage
     restic
   ];
-
-  virtualisation.podman.enable = true;
 
   # ── Power and memory ───────────────────────────────────────────────────────
   # The battery menu in COSMIC switches these profiles.

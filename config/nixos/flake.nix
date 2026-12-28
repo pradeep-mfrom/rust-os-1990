@@ -8,19 +8,46 @@
     # pinned copy. Everyday updates move `nixpkgs` and leave the kernel alone.
     # The kernel changes only with: nix flake update nixpkgs-kernel nixos-hardware
     nixpkgs-kernel.url = "https://releases.nixos.org/nixos/26.11/nixos-26.11.3468.a70507a5bf7d/nixexprs.tar.xz";
+    # The container engine, at a release; it has no copy in nixpkgs yet.
+    kiri = {
+      url = "https://github.com/libracoder/kiri/archive/refs/tags/v0.3.4.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     nixos-hardware = {
       url = "github:NixOS/nixos-hardware/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-kernel, nixos-hardware, ... }:
+  outputs = { self, nixpkgs, nixpkgs-kernel, nixos-hardware, kiri, ... }:
     let
       system = "x86_64-linux";
 
       # The packages with our changes; the tests take theirs from here.
-      motion = import ./motion/overlay.nix;
-      pkgs = nixpkgs.legacyPackages.${system}.extend motion;
+      ours = nixpkgs.lib.composeExtensions (import ./motion/overlay.nix) (_: _: {
+        # Only the engine: the `docker` commands come from nixpkgs. Putting a port
+        # on the public internet is taken out, whichever way it is asked for.
+        kiri = kiri.packages.${system}.kiri-lite.overrideAttrs {
+          postPatch = ''
+            substituteInPlace crates/kiri/src/share.rs --replace-fail \
+              'on_event: impl Fn(Event) + Send + Sync + '"'static"') -> io::Result<Handle> {' \
+              'on_event: impl Fn(Event) + Send + Sync + '"'static"') -> io::Result<Handle> {
+                if !cfg!(test) { return Err(io::Error::other("sharing to the internet is turned off on this computer")); }'
+          '';
+        };
+      });
+      pkgs = nixpkgs.legacyPackages.${system}.extend ours;
+
+      # What every version of the system is made of.
+      base = [
+        { nixpkgs.overlays = [ ours ]; }
+        kiri.nixosModules.kiri
+      ];
+
+      test = file: pkgs.testers.runNixOSTest {
+        imports = [ file ];
+        defaults.imports = [ kiri.nixosModules.kiri ];
+      };
 
       kernelPkgs = nixpkgs-kernel.legacyPackages.${system};
       t2Kernel = kernelPkgs.linuxPackagesFor
@@ -37,10 +64,9 @@
               inherit nixos-hardware;
               installedSystem = installed.config.system.build.toplevel;
             };
-            modules = [
+            modules = base ++ [
               nixos-hardware.nixosModules.apple-t2
               kernel
-              { nixpkgs.overlays = [ motion ]; }
               ./configuration.nix
               ./a1990.nix
               module
@@ -64,8 +90,7 @@
         # The same desktop in a throwaway virtual machine, no Mac needed.
         vm = nixpkgs.lib.nixosSystem {
           inherit system;
-          modules = [
-            { nixpkgs.overlays = [ motion ]; }
+          modules = base ++ [
             ./configuration.nix
             ./vm.nix
           ];
@@ -95,30 +120,32 @@
           paths = map (output: t2Kernel.kernel.${output}) t2Kernel.kernel.outputs;
         };
 
-        # The window manager with our motion, so GitHub compiles it once as well.
-        window-manager = pkgs.cosmic-comp;
+        # What we change and the public cache lacks, so GitHub compiles it once as
+        # well: the window manager with our motion, and the container engine.
+        compiled = pkgs.linkFarm "a1990-compiled" { inherit (pkgs) cosmic-comp kiri; };
 
         # Installs an app from Flathub in a VM; needs the internet.
-        store-test =
-          (pkgs.testers.runNixOSTest ./tests/store.nix).driver;
+        store-test = (test ./tests/store.nix).driver;
 
         # Downloads the assistant's model in a VM and talks to it; needs the internet.
-        assistant-test =
-          (pkgs.testers.runNixOSTest ./tests/assistant.nix).driver;
+        assistant-test = (test ./tests/assistant.nix).driver;
+
+        # Runs containers in a VM; needs the internet.
+        containers-test = (test ./tests/containers.nix).driver;
       };
 
       checks.${system} = {
         # Logs in and opens every everyday app: nix flake check ./config/nixos
-        desktop = pkgs.testers.runNixOSTest ./tests/desktop.nix;
+        desktop = test ./tests/desktop.nix;
 
         # Pictures of the look, and a check that new accounts get it.
-        look = pkgs.testers.runNixOSTest ./tests/look.nix;
+        look = test ./tests/look.nix;
 
         # Windows share the screen and move to their places.
-        motion = pkgs.testers.runNixOSTest ./tests/motion.nix;
+        motion = test ./tests/motion.nix;
 
         # Locks the screen, sleeps and unlocks it again.
-        lock = pkgs.testers.runNixOSTest ./tests/lock.nix;
+        lock = test ./tests/lock.nix;
       };
     };
 }
