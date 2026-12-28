@@ -68,16 +68,16 @@ in
 
     with skill("Connect mail"):
         machine.succeed(
-            "install -d -o vmail -g vmail /var/spool/test-mail/me/{new,cur,tmp}",
+            "install -d -o me -g users /var/spool/test-mail/me /var/spool/test-mail/me/{new,cur,tmp}",
             "sed \"s/@DATE@/$(date -R)/\" /etc/test-mail > /var/spool/test-mail/me/new/1.test",
-            "chown vmail:vmail /var/spool/test-mail/me/new/1.test",
+            "chown me:users /var/spool/test-mail/me/new/1.test",
         )
         account = {"address": "me@mail.test", "server": "mail.test", "password": "wrong"}
         machine.log(request("/mail", account))
         machine.fail("test -e /home/me/.config/aid/mbsyncrc")
         reply = request("/mail", account | {"password": "test"})
         assert reply == "Mail is connected.", reply
-        machine.fail("grep -r 'test$' /home/me/.config/aid/mbsyncrc")
+        machine.fail("grep -E '^Pass |[ :]test$' /home/me/.config/aid/mbsyncrc")
 
     with skill("Read mail and draft a reply"):
         words, tools, _ = ask("Do I have new mail? Who wrote, and what do they want?")

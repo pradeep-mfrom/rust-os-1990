@@ -24,7 +24,7 @@ pub const TOOL_CATALOG: &[ToolSpec] = &[
         name: "mail_list_unread",
         description: "Lists the person's unread email: id, sender, subject and date.",
         side_effect: "read-only metadata",
-        json_schema: r#"{"type":"object","properties":{"since_hours":{"type":"integer","minimum":1,"maximum":720,"description":"How far back to look"},"limit":{"type":"integer","minimum":1,"maximum":20}},"required":["since_hours","limit"],"additionalProperties":false}"#,
+        json_schema: r#"{"type":"object","properties":{"since_hours":{"type":"integer","minimum":1,"maximum":720,"description":"How far back to look. 168 (a week), unless the person names a time."},"limit":{"type":"integer","minimum":1,"maximum":20}},"required":["since_hours","limit"],"additionalProperties":false}"#,
     },
     ToolSpec {
         name: "mail_read",
