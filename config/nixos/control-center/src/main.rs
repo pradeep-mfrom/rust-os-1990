@@ -171,7 +171,7 @@ impl cosmic::Application for ControlCenter {
         let radio = |radio: &system::Radio| match (&radio.connected, radio.on) {
             (_, false) => "Off".to_string(),
             (Some(name), true) => name.clone(),
-            (None, true) => "Not connected".to_string(),
+            (None, true) => "On".to_string(),
         };
         let mut tiles = Vec::new();
         if let Some(wifi) = &status.wifi {

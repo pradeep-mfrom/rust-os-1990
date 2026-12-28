@@ -24,12 +24,23 @@ in
         machine.screenshot(name)
 
 
+    def brightness():
+        """Of the empty part of the top bar, from 0 to 1."""
+        picture = f"{machine.out_dir}/reading.ppm"
+        machine.send_monitor_command(f"screendump {picture}")
+        return float(subprocess.run(
+            ["magick", picture, "-crop", "100x8+300+24", "-format", "%[fx:mean]", "info:"],
+            check=True, stdout=subprocess.PIPE,
+        ).stdout)
+
+
     machine.wait_for_unit("greetd.service")
     machine.wait_for_text("Password", timeout=600)
     picture("sign-in")
     log_in()
     machine.sleep(25)
     picture("empty")
+    dark = brightness()
 
     with subtest("Our colours win over COSMIC's own"):
         machine.succeed("grep -q '#F2BE7A' /run/current-system/sw/share/cosmic/com.system76.CosmicTheme.Dark/v2/accent")
@@ -93,6 +104,7 @@ in
         click_word("Dark")
         machine.wait_until_succeeds("grep true ~me/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark", timeout=20)
         machine.sleep(5)
+        assert abs(brightness() - dark) < 0.05, f"the glass was {dark} bright in dark mode, and is {brightness()} now"
         click_word("disturb")
         machine.wait_until_succeeds("grep true ~me/.config/cosmic/com.system76.CosmicNotifications/v1/do_not_disturb", timeout=20)
         assert "enabled" in machine.succeed("nmcli radio wifi")
