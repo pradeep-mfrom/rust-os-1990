@@ -1,7 +1,6 @@
 //! `aid` — Unified CLI for the A1990 Rust-First Local-Only AI OS.
 
 use std::env;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
@@ -10,10 +9,12 @@ use std::sync::Mutex;
 use aid_core::conversation;
 use aid_core::tools::{update_documents, Toolbox};
 use aid_cron::{CronQueue, JobTemplate};
+use aid_guard::Guard;
 use aid_llm::{LlamaVulkanConfig, Model, TOOL_CATALOG};
 use aid_mail::account;
 use aid_ocr::OcrConfig;
 use aid_sandbox::SandboxPolicy;
+use aid_models::Profile;
 use aid_voice::VoiceConfig;
 use rustguard::{proxy, PrivacyGateway, PrivacyMode};
 
@@ -32,7 +33,8 @@ fn main() {
         "serve-ipc" => cmd_serve_ipc(&args[2..]),
         "sandbox-selftest" => cmd_sandbox_selftest(),
         "tools" => cmd_tools(),
-        "models" => cmd_models(&args[2..]),
+        "privacy" => finish(home().and_then(|home| aid_guard::print_record(&Guard::in_home(&home), &mut io::stdout()))),
+        "models" => finish(cmd_models(&args[2..])),
         "mail" => finish(cmd_mail(&args[2..])),
         "documents" => finish(cmd_documents(&args[2..])),
         "pending" => finish(cmd_pending()),
@@ -159,8 +161,11 @@ fn cmd_mail(rest: &[String]) -> io::Result<()> {
 
 /// Without new mail this ends before the model is touched, so it stays unloaded.
 fn mail_digest(toolbox: &Toolbox) -> io::Result<()> {
-    let gateway = Mutex::new(PrivacyGateway::new(PrivacyMode::Maximum));
-    match conversation::mail_digest(&model(), &gateway, toolbox)? {
+    let guard = Guard::in_home(&home()?);
+    let gateway = Mutex::new(guard.open());
+    let digest = conversation::mail_digest(&model(), &gateway, toolbox);
+    guard.save(&mut gateway.lock().unwrap())?;
+    match digest? {
         Some(summary) => {
             println!("{summary}");
             notify("New mail", &summary)
@@ -277,93 +282,42 @@ fn cmd_tools() {
     }
 }
 
-fn cmd_models(rest: &[String]) {
-    let sub = rest.first().map(|s| s.as_str()).unwrap_or("list");
-    let (profile_filter, manifest_path) = match sub {
-        "verify" => (
-            rest.get(1).map(|s| s.as_str()).unwrap_or("lean"),
-            rest.get(2).map(|s| s.as_str()).unwrap_or("models.toml"),
-        ),
-        "list" => ("all", rest.get(1).map(|s| s.as_str()).unwrap_or("models.toml")),
-        other => ("all", other),
+fn cmd_models(rest: &[String]) -> io::Result<()> {
+    let words: Vec<&str> = rest.iter().map(String::as_str).collect();
+    let (action, profile) = match words.as_slice() {
+        [] => ("list", "full"),
+        [action] => (*action, "full"),
+        [action, "--profile", profile] => (*action, *profile),
+        _ => ("", ""),
     };
-    let contents = match fs::read_to_string(manifest_path) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("failed to read {manifest_path}: {e}");
-            process::exit(1);
-        }
-    };
-
-    let mut cur_name = String::new();
-    let mut cur_profile = String::new();
-    let mut cur_mb: u64 = 0;
-    let mut cur_url = String::new();
-    let mut cur_sha = String::new();
-    let mut total_mb: u64 = 0;
-    let mut unpinned: usize = 0;
-    let mut count: usize = 0;
-
-    let flush = |name: &str,
-                 profile: &str,
-                 mb: u64,
-                 url: &str,
-                 sha: &str,
-                 total_mb: &mut u64,
-                 unpinned: &mut usize,
-                 count: &mut usize| {
-        if name.is_empty() {
-            return;
-        }
-        let include = profile_filter == "all"
-            || profile == profile_filter
-            || (profile_filter == "full" && profile == "lean");
-        if !include {
-            return;
-        }
-        let pinned = !url.is_empty() && url != "TBD" && !sha.is_empty() && sha != "TBD";
-        if !pinned {
-            *unpinned += 1;
-        }
-        *total_mb += mb;
-        *count += 1;
-        println!(
-            "  - {:28} profile={:<5} {:>5} MB  {}",
-            name,
-            profile,
-            mb,
-            if pinned { "pinned" } else { "UNPINNED (TBD)" }
-        );
-    };
-
-    println!("Model manifest ({manifest_path}, filter={profile_filter}):");
-    for line in contents.lines() {
-        let l = line.trim();
-        if l == "[[models]]" {
-            flush(&cur_name, &cur_profile, cur_mb, &cur_url, &cur_sha, &mut total_mb, &mut unpinned, &mut count);
-            cur_name.clear();
-            cur_profile.clear();
-            cur_mb = 0;
-            cur_url.clear();
-            cur_sha.clear();
-        } else if let Some(v) = l.strip_prefix("name = ") {
-            cur_name = v.trim_matches('"').to_string();
-        } else if let Some(v) = l.strip_prefix("profile = ") {
-            cur_profile = v.trim_matches('"').to_string();
-        } else if let Some(v) = l.strip_prefix("est_size_mb = ") {
-            cur_mb = v.parse().unwrap_or(0);
-        } else if let Some(v) = l.strip_prefix("url = ") {
-            cur_url = v.trim_matches('"').to_string();
-        } else if let Some(v) = l.strip_prefix("sha256 = ") {
-            cur_sha = v.trim_matches('"').to_string();
-        }
+    let usage = || io::Error::other("usage: aid models <list|verify|fetch> [--profile lean|full]");
+    let models = aid_models::models(Profile::from_name(profile).ok_or_else(usage)?);
+    let folder = Path::new(aid_models::FOLDER);
+    let mut damaged = 0;
+    for model in &models {
+        let there = folder.join(&model.file).exists();
+        let state = match action {
+            "list" if there => "downloaded",
+            "list" => "not downloaded",
+            "verify" if !there => "not downloaded",
+            "verify" if aid_models::verify(folder, model)? => "good",
+            "verify" => {
+                damaged += 1;
+                "DAMAGED"
+            }
+            "fetch" => {
+                println!("{} ({} MB)", model.name, model.size / 1_000_000);
+                aid_models::fetch(folder, model)?;
+                continue;
+            }
+            _ => return Err(usage()),
+        };
+        println!("{:36} {:>5} MB  {state}", model.name, model.size / 1_000_000);
     }
-    flush(&cur_name, &cur_profile, cur_mb, &cur_url, &cur_sha, &mut total_mb, &mut unpinned, &mut count);
-    println!("Total: {count} models, ~{total_mb} MB ({unpinned} unpinned)");
-    if sub == "verify" && unpinned > 0 {
-        eprintln!("verify failed: refusing unpinned models without URL and SHA-256");
-        process::exit(1);
+    if damaged > 0 {
+        return Err(io::Error::other("Delete the damaged files in /models and fetch them again."));
     }
+    Ok(())
 }
 
 fn print_help() {
@@ -381,6 +335,7 @@ fn print_help() {
     println!("  documents <list|add|remove|update>  Choose the folders the assistant may search");
     println!("  pending               List jobs the assistant suggested");
     println!("  approve|reject <n>    Decide about one of them");
+    println!("  privacy               Show what the privacy filter hid, without the details");
     println!("  tools                 List allowlisted typed LLM tools");
-    println!("  models [list|verify]  Inspect or verify post-install models.toml");
+    println!("  models <list|verify|fetch> [--profile lean|full]  The model files in /models");
 }

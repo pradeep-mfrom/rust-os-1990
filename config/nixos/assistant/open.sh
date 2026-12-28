@@ -4,11 +4,15 @@
 key="$XDG_RUNTIME_DIR/a1990-assistant.key"
 trap 'systemctl --user stop a1990-assistant' EXIT
 
-if [ ! -f "$A1990_MODEL" ]; then
+complete=yes
+for file in $A1990_MODELS; do
+  [ -e "$file" ] || complete=no
+done
+if [ "$complete" = no ]; then
   zenity --question --title Assistant --width 440 --ok-label Download \
-    --text "The assistant needs a language model ($A1990_MODEL_SIZE). It is downloaded once and then works without internet." || exit 0
+    --text "The assistant needs its models ($A1990_MODELS_SIZE): one for language and small ones for search, speech and privacy. They are downloaded once and then work without internet." || exit 0
   if ! systemctl start a1990-model-download | zenity --progress --pulsate --auto-close --no-cancel \
-    --title Assistant --width 440 --text "Downloading the model ($A1990_MODEL_SIZE). This can take a while."; then
+    --title Assistant --width 440 --text "Downloading the models ($A1990_MODELS_SIZE). This can take a while."; then
     zenity --error --title Assistant --width 440 --text "The download did not finish. Check the internet connection and open Assistant again."
     exit 1
   fi

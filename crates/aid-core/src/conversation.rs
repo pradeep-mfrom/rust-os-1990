@@ -31,6 +31,8 @@ pub enum Event {
     /// The model started to use a tool.
     Tool(String),
     Card(Card),
+    /// The answer has private details in it that nobody gave to the model.
+    MadeUp,
 }
 
 /// What the person sees while a tool runs.
@@ -77,6 +79,10 @@ pub fn run(
             emit_restored(gateway, &ready, emit)
         })?;
         emit_restored(gateway, &waiting, emit)?;
+        // Details it was given are tokens here, so a real one is its own invention.
+        if gateway.lock().unwrap().inspect_inbound(&reply.text).leaks_found > 0 {
+            emit(Event::MadeUp)?;
+        }
         if reply.calls.is_empty() {
             return Ok(());
         }

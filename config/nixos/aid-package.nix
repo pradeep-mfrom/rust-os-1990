@@ -1,5 +1,5 @@
 # Builds the `aid` command from this repository and runs its unit tests.
-{ lib, rustPlatform, pkg-config, sqlite }:
+{ lib, rustPlatform, makeWrapper, onnxruntime, pkg-config, sqlite }:
 
 let
   root = ../..;
@@ -14,13 +14,19 @@ rustPlatform.buildRustPackage {
       (root + "/Cargo.toml")
       (root + "/Cargo.lock")
       (root + "/crates")
+      (root + "/models.toml")
     ];
   };
 
   cargoLock.lockFile = root + "/Cargo.lock";
 
-  nativeBuildInputs = [ pkg-config ];
+  nativeBuildInputs = [ makeWrapper pkg-config ];
   buildInputs = [ sqlite ];
+
+  # Runs the model that finds names for the privacy filter.
+  postInstall = ''
+    wrapProgram $out/bin/aid --set ORT_DYLIB_PATH ${lib.getLib onnxruntime}/lib/libonnxruntime.so
+  '';
 
   meta = {
     description = "Command line tool for the A1990 local AI runtime";

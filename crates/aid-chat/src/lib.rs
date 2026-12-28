@@ -2,7 +2,7 @@
 //!
 //! The page talks to this server on `127.0.0.1`; only this server talks to the
 //! model, over a Unix socket. On the way in, personal details become tokens such
-//! as `[EMAIL_001]` and messages with a password or key are refused. On the way
+//! as `[EMAIL_001]`, by the person's own settings, and messages with a password or key are refused. On the way
 //! out, the tokens turn back into what the person typed, for their eyes only.
 //!
 //! Other programs can reach `127.0.0.1` too, including web pages in a browser.
@@ -21,9 +21,10 @@ use std::time::Duration;
 use aid_core::conversation::{self, Event};
 use aid_core::tools::Toolbox;
 use aid_cron::CronQueue;
+use aid_guard::{Guard, Settings};
 use aid_llm::Model;
 use aid_mail::account;
-use rustguard::{PrivacyGateway, PrivacyMode};
+use rustguard::{Category, PrivacyGateway};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -90,6 +91,7 @@ pub fn filter(gateway: &mut PrivacyGateway, messages: &[Message]) -> Option<Filt
 struct Server {
     host: String,
     key: String,
+    guard: Guard,
     gateway: Mutex<PrivacyGateway>,
     model: Model,
     toolbox: Toolbox,
@@ -116,7 +118,7 @@ pub fn serve(address: &str, model_socket: &Path, home: &Path, key_file: &Path) -
         .mode(0o600)
         .open(key_file)?
         .write_all(key.as_bytes())?;
-    serve_on(listener, key, Model::new(model_socket), Toolbox::in_home(home))
+    serve_on(listener, key, Model::new(model_socket), Toolbox::in_home(home), Guard::in_home(home))
 }
 
 fn new_key() -> io::Result<String> {
@@ -125,11 +127,12 @@ fn new_key() -> io::Result<String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn serve_on(listener: TcpListener, key: String, model: Model, toolbox: Toolbox) -> io::Result<()> {
+fn serve_on(listener: TcpListener, key: String, model: Model, toolbox: Toolbox, guard: Guard) -> io::Result<()> {
     let server = Arc::new(Server {
         host: listener.local_addr()?.to_string(),
         key,
-        gateway: Mutex::new(PrivacyGateway::new(PrivacyMode::Maximum)),
+        gateway: Mutex::new(guard.open()),
+        guard,
         model,
         toolbox,
     });
@@ -267,6 +270,11 @@ impl Server {
             ("GET", "/ready") => return say(&mut stream, "503 Service Unavailable", "loading"),
             ("GET", "/state") => return self.state(&mut stream),
             ("POST", "/chat") => return self.chat(&mut stream, &request.body),
+            ("GET", "/privacy") => return self.privacy(&mut stream),
+            ("POST", "/privacy") => read(&request.body).and_then(|settings| self.set_privacy(&settings)),
+            ("POST", "/forget") => {
+                self.guard.forget(&mut self.gateway.lock().unwrap()).map(|()| "The record is deleted.".into())
+            }
             ("POST", "/job") => read(&request.body).and_then(|choice| self.decide(choice)),
             ("POST", "/draft") => read(&request.body).and_then(open_draft),
             ("POST", "/documents") => self.choose_folder(),
@@ -289,6 +297,19 @@ impl Server {
         let state = json!({"mail": self.toolbox.mail.is_connected(), "jobs": jobs,
                            "folders": self.toolbox.documents.chosen()});
         respond(stream, "200 OK", "application/json", "", &state.to_string())
+    }
+
+    /// What the filter hides, and what it did lately. Never the details themselves.
+    fn privacy(&self, stream: &mut TcpStream) -> io::Result<()> {
+        let kinds: Vec<&str> = Category::HIDEABLE.iter().map(|(_, name)| *name).collect();
+        let state = json!({"settings": self.guard.settings(), "kinds": kinds, "record": self.guard.summary(),
+                           "finds_names": self.guard.finds_names()});
+        respond(stream, "200 OK", "application/json", "", &state.to_string())
+    }
+
+    fn set_privacy(&self, settings: &Settings) -> io::Result<String> {
+        self.guard.apply(settings, &mut self.gateway.lock().unwrap())?;
+        Ok("Saved. It counts from your next message.".into())
     }
 
     fn decide(&self, choice: JobChoice) -> io::Result<String> {
@@ -364,6 +385,7 @@ impl Server {
                 Event::Words(words) => json!({"words": words}),
                 Event::Tool(label) => json!({"tool": label}),
                 Event::Card(card) => json!({"card": card}),
+                Event::MadeUp => json!({"tool": "The answer contains contact details or numbers that you did not give. The model may have made them up."}),
             };
             writeln!(stream, "{line}")
         };
@@ -375,6 +397,9 @@ impl Server {
             &typed.join("\n"),
             &mut send,
         );
+        if let Err(error) = self.guard.save(&mut self.gateway.lock().unwrap()) {
+            eprintln!("privacy: {error}");
+        }
         if let Err(error) = turn {
             eprintln!("chat: {error}");
             writeln!(stream, "{}", json!({"error": "The answer stopped early. Try again."}))?;
@@ -427,7 +452,19 @@ fn current_time() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustguard::PrivacyMode;
     use std::os::unix::net::UnixListener;
+
+    struct NoKeyring;
+
+    impl aid_guard::Keyring for NoKeyring {
+        fn read(&self) -> io::Result<Option<String>> {
+            Err(io::Error::other("no keyring in tests"))
+        }
+        fn write(&self, _: &str) -> io::Result<()> {
+            Err(io::Error::other("no keyring in tests"))
+        }
+    }
 
     fn user(text: &str) -> Message {
         Message {
@@ -522,7 +559,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (model, toolbox) = (Model::new(&socket), Toolbox::in_home(&home));
-        std::thread::spawn(move || serve_on(listener, "k".into(), model, toolbox));
+        let guard = Guard::with_keyring(&home, Box::new(NoKeyring));
+        std::thread::spawn(move || serve_on(listener, "k".into(), model, toolbox, guard));
 
         let body = r#"[{"role":"user","text":"Say \"hi\" to anna@example.com"}]"#;
         let post = |host: &str, origin: &str, key: &str| {
@@ -545,6 +583,9 @@ mod tests {
             .filter_map(|line| serde_json::from_str::<Value>(line).ok()?["words"].as_str().map(str::to_string))
             .collect();
         assert_eq!(words, "To: anna@example.com\n\u{e9}");
+
+        let privacy = request(address, &format!("GET /privacy HTTP/1.1\r\nHost: {own}\r\nX-Key: k\r\n\r\n"));
+        assert!(privacy.contains(r#""email":1"#) && !privacy.contains("anna"), "{privacy}");
 
         let seen = seen.join().unwrap();
         assert!(seen.contains("[EMAIL_001]"), "{seen}");

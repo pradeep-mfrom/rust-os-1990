@@ -32,7 +32,7 @@
   button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .copy { font-size: 14px; font-weight: 500; height: 32px; padding: 0 16px; border-radius: 16px; background: var(--button); color: var(--text); }
   .copy:hover { background: var(--line); }
-  .offers { display: flex; gap: 8px; margin: 0 0 16px; }
+  .offers { flex-wrap: wrap; display: flex; gap: 8px; margin: 0 0 16px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 16px; margin: 0 0 16px; }
   .card p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .card .quiet { font-size: 13px; line-height: 20px; color: var(--quiet); }
@@ -40,10 +40,14 @@
   .card button { height: 32px; padding: 0 16px; border-radius: 16px; font-size: 14px; }
   .card button.second { background: var(--button); color: var(--text); font-weight: 500; }
   .card label { display: block; font-size: 13px; line-height: 20px; color: var(--quiet); margin: 0 0 8px; }
+  .card .choice { display: flex; gap: 8px; align-items: start; font-size: 14px; color: var(--text); }
+  .card .choice input { width: 16px; height: 16px; margin: 2px 0 0; padding: 0; accent-color: var(--accent); flex: none; }
+  .card .kinds { margin: 0 0 8px 24px; }
+  .card .kinds .choice { margin-bottom: 4px; }
   .card input { display: block; width: 100%; height: 40px; font: inherit; color: var(--text); background: var(--window); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; margin-top: 4px; }
 </style>
 <main id="log" aria-live="polite">
-  <p class="note">The model runs on your Mac and has no internet access. Email addresses, phone numbers, card and ID numbers are hidden from it. It can suggest reminders, read web pages you name and, if you allow it, your mail and documents. It never sends mail, and jobs wait for your approval. It can be wrong, so check what matters.</p>
+  <p class="note">The model runs on your Mac and has no internet access. Contact details and card, bank and ID numbers are hidden from it, and passwords are refused. It can suggest reminders, read web pages you name and, if you allow it, your mail and documents. It never sends mail, and jobs wait for your approval. It can be wrong, so check what matters.</p>
   <p class="note" id="status">Loading the model…</p>
 </main>
 <form id="form">
@@ -130,6 +134,53 @@
     show(box);
   }
 
+  const kinds = { email: "Email addresses", phone: "Phone numbers", address: "Street addresses", birth_date: "Birth dates", ssn: "US social security numbers", passport: "Passport numbers", card: "Card numbers", bank_account: "Bank accounts (IBAN)", person: "Names of people", place: "Places", organisation: "Organisations", own_word: "Your own words", secret: "Passwords and keys (refused)" };
+
+  async function privacyCard() {
+    const state = await fetch("/privacy", { headers }).then(reply => reply.json());
+    const box = element("section", "card"), status = element("p", "quiet"), row = element("div", "row");
+    status.setAttribute("role", "status");
+    const choice = (type, label, checked, more = {}) => {
+      const input = Object.assign(document.createElement("input"), { type, checked, ...more });
+      const wrapper = element("label", "choice");
+      wrapper.append(input, label);
+      return [input, wrapper];
+    };
+    box.append(element("p", "", "What the model may not see"));
+    const custom = element("div", "kinds");
+    const modes = [
+      ["balanced", "Contact details and numbers. Names too, when an ID, card or account number is with them."],
+      ["maximum", "Everything that is found, also names, places and organisations. Questions about people and places will get worse answers."],
+      ["custom", "Only what I choose"],
+    ].map(([value, label]) => {
+      const [input, wrapper] = choice("radio", label, state.settings.mode === value, { name: "mode", value });
+      input.addEventListener("change", () => custom.hidden = value !== "custom");
+      box.append(wrapper);
+      return input;
+    });
+    custom.hidden = state.settings.mode !== "custom";
+    const ticks = state.kinds.map(kind => {
+      const [input, wrapper] = choice("checkbox", kinds[kind], state.settings.hidden.includes(kind), { value: kind });
+      custom.append(wrapper);
+      return input;
+    });
+    const wrapper = element("label", "", "Words that are always hidden, with commas between them");
+    const words = Object.assign(document.createElement("input"), { type: "text", value: state.settings.words.join(", ") });
+    wrapper.append(words);
+    const record = Object.entries(state.record).map(([kind, count]) => kinds[kind] + ": " + count).join("\n");
+    box.append(custom, wrapper,
+      element("p", "quiet", "Passwords and keys are never passed on." + (state.finds_names ? "" : " Names cannot be found until their model is downloaded.")),
+      element("p", "quiet", record ? "Hidden in the last 30 days\n" + record : "Nothing was hidden in the last 30 days."), status, row);
+    row.append(
+      action("Save", "", status, () => post("/privacy", {
+        mode: modes.find(mode => mode.checked).value,
+        hidden: ticks.filter(tick => tick.checked).map(tick => tick.value),
+        words: words.value.split(",").map(word => word.trim()).filter(Boolean),
+      })),
+      action("Delete the record", "second", status, () => post("/forget", {})));
+    show(box);
+  }
+
   function setUp(label, open) {
     const offer = element("button", "copy", label);
     offer.addEventListener("click", () => { offer.remove(); open(); });
@@ -142,6 +193,7 @@
     const offers = element("p", "offers");
     if (!state.mail) offers.append(setUp("Connect mail", mailCard));
     offers.append(setUp("Search documents", () => folderCard(state.folders)));
+    offers.append(setUp("Privacy", privacyCard));
     show(offers);
     while (!(await fetch("/ready", { headers }).then(reply => reply.ok, () => false)))
       await new Promise(done => setTimeout(done, 1000));

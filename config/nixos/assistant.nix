@@ -12,17 +12,11 @@
 let
   aid = pkgs.callPackage ./aid-package.nix { };
 
-  # Qwen3.5 4B, Apache 2.0. The address names one exact revision and the download
-  # is refused if the contents differ.
-  model = rec {
-    file = "Qwen3.5-4B-Q4_K_M.gguf";
-    url = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/720bb031aae5488eae5d6a78768e6d826662b2ae/${file}";
-    sha256 = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4";
-    size = "2.7 GB";
-    path = "/models/${file}";
-  };
-
-  embedder.path = "/models/embedder.gguf";
+  # The pinned list of model files, which `aid models` downloads from.
+  models = (lib.importTOML ../../models.toml).models;
+  path = role: "/models/${(lib.findFirst (model: model.role == role) null models).file}";
+  lean = lib.filter (model: model.profile == "lean") models;
+  size = lib.foldl' (sum: model: sum + model.size) 0 lean;
 
   window = pkgs.stdenvNoCC.mkDerivation {
     name = "assistant-window";
@@ -40,8 +34,9 @@ let
     name = "assistant";
     runtimeInputs = [ pkgs.zenity window ];
     runtimeEnv = {
-      A1990_MODEL = model.path;
-      A1990_MODEL_SIZE = model.size;
+      # The download is complete when every file is there.
+      A1990_MODELS = lib.concatMapStringsSep " " (model: "/models/${model.file}") lean;
+      A1990_MODELS_SIZE = "${toString (size / 1000000000)}.${toString (lib.mod (size / 100000000) 10)} GB";
     };
     text = builtins.readFile ./assistant/open.sh;
   };
@@ -127,7 +122,7 @@ in
       name = "a1990-model";
       description = "Language model for the assistant";
       socket = "/run/a1990-model.sock";
-      file = model.path;
+      file = path "chat";
       run = socket: ''
         # Only the Radeon's driver, so the model never lands on the Intel GPU or a
         # software renderer. Without a Radeon it runs on the processor.
@@ -137,7 +132,7 @@ in
           # On battery the Radeon stays asleep, because it draws a lot of power.
           if [ -e "$supply" ] && [ "$(cat "$supply")" = 0 ]; then gpu=(--device none); fi
         done
-        exec llama-server --host ${socket} --model ${model.path} \
+        exec llama-server --host ${socket} --model ${path "chat"} \
           --ctx-size 8192 --parallel 1 --no-ui --jinja "''${gpu[@]}"
       '';
       # The graphics cards and nothing else.
@@ -152,9 +147,9 @@ in
       name = "a1990-embed";
       description = "Search by meaning for the assistant";
       socket = "/run/a1990-embed.sock";
-      file = embedder.path;
+      file = path "embedder";
       run = socket: ''
-        exec llama-server --host ${socket} --model ${embedder.path} \
+        exec llama-server --host ${socket} --model ${path "embedder"} \
           --embeddings --pooling mean --ctx-size 2048 --batch-size 2048 --ubatch-size 2048 \
           --parallel 4 --threads 4 --device none --no-ui
       '';
@@ -162,23 +157,13 @@ in
     }; }
   ];
 
+  # Files that are already there are skipped, so this also completes an old set.
   systemd.services.a1990-model-download = {
-    description = "Download the assistant's language model";
+    description = "Download the assistant's models";
     wants = [ "network-online.target" ];
     after = [ "network-online.target" ];
-    path = [ pkgs.curl ];
-    unitConfig.ConditionPathExists = "!${model.path}";
-    script = ''
-      part=${model.path}.part
-      curl --fail --location --silent --show-error --retry 5 --continue-at - --output "$part" ${model.url}
-      if ! echo "${model.sha256}  $part" | sha256sum --check --quiet; then
-        rm "$part"
-        echo "The download is damaged and was deleted." >&2
-        exit 1
-      fi
-      chmod 0644 "$part"
-      mv "$part" ${model.path}
-    '';
+    path = [ pkgs.curl pkgs.gnutar pkgs.bzip2 ];
+    script = "exec ${lib.getExe aid} models fetch --profile lean";
     serviceConfig = {
       Type = "oneshot";
       ProtectSystem = "strict";

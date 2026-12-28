@@ -1,0 +1,10 @@
+[package]
+name = "aid-models"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+toml = "1"
