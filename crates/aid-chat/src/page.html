@@ -24,7 +24,7 @@
   .message { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 16px; }
   .mine { background: var(--mine); border-radius: 24px 24px 8px 24px; padding: 8px 16px; margin: 24px 0 24px auto; width: fit-content; max-width: 80%; }
   .note { font-size: 13px; line-height: 20px; margin: 0 0 16px; color: var(--quiet); }
-  form { display: flex; align-items: end; gap: 8px; margin: 8px max(16px, calc(50% - 360px)) 16px; padding: 8px; box-shadow: inset 0 0 0 2px var(--accent); border-radius: 28px; background: var(--card); }
+  #form { display: flex; align-items: end; gap: 8px; margin: 8px max(16px, calc(50% - 360px)) 16px; padding: 8px; box-shadow: inset 0 0 0 2px var(--accent); border-radius: 28px; background: var(--card); }
   textarea { flex: 1; resize: none; font: inherit; color: inherit; background: none; padding: 8px 8px 8px 16px; border: 0; outline: 0; field-sizing: content; min-height: 40px; max-height: 40vh; }
   textarea::placeholder { color: var(--quiet); opacity: 1; }
   button { font: inherit; font-weight: 600; height: 40px; padding: 0 24px; border: 0; border-radius: 20px; background: var(--accent); color: var(--on-accent); }
@@ -32,9 +32,18 @@
   button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .copy { font-size: 14px; font-weight: 500; height: 32px; padding: 0 16px; border-radius: 16px; background: var(--button); color: var(--text); }
   .copy:hover { background: var(--line); }
+  .offers { display: flex; gap: 8px; margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 16px; margin: 0 0 16px; }
+  .card p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .card .quiet { font-size: 13px; line-height: 20px; color: var(--quiet); }
+  .card .row { display: flex; gap: 8px; margin-top: 16px; }
+  .card button { height: 32px; padding: 0 16px; border-radius: 16px; font-size: 14px; }
+  .card button.second { background: var(--button); color: var(--text); font-weight: 500; }
+  .card label { display: block; font-size: 13px; line-height: 20px; color: var(--quiet); margin: 0 0 8px; }
+  .card input { display: block; width: 100%; height: 40px; font: inherit; color: var(--text); background: var(--window); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; margin-top: 4px; }
 </style>
 <main id="log" aria-live="polite">
-  <p class="note">This assistant runs on your Mac and has no internet access. Email addresses, phone numbers, card and ID numbers are hidden from the model. It can be wrong, so check what matters.</p>
+  <p class="note">The model runs on your Mac and has no internet access. Email addresses, phone numbers, card and ID numbers are hidden from it. It can suggest reminders, read web pages you name and, if you allow it, your mail and documents. It never sends mail, and jobs wait for your approval. It can be wrong, so check what matters.</p>
   <p class="note" id="status">Loading the model…</p>
 </main>
 <form id="form">
@@ -44,19 +53,97 @@
 <script>
   const log = document.getElementById("log"), text = document.getElementById("text");
   const send = document.getElementById("send"), form = document.getElementById("form");
+  const headers = { "X-Key": location.hash.slice(1) };
   const history = [];
 
-  function add(kind, content) {
-    const element = document.createElement("div");
-    element.className = "message " + kind;
-    element.textContent = content;
-    log.append(element);
-    log.scrollTop = log.scrollHeight;
-    return element;
+  function element(tag, className, content = "") {
+    return Object.assign(document.createElement(tag), { className, textContent: content });
   }
 
-  async function waitForModel() {
-    while (!(await fetch("/ready").then(r => r.ok, () => false)))
+  function show(node, before) {
+    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    before ? before.before(node) : log.append(node);
+    if (atEnd) log.scrollTop = log.scrollHeight;
+    return node;
+  }
+
+  const post = (path, body) => fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+
+  // A button that does one thing once and says how it went.
+  function action(label, className, status, work) {
+    const button = element("button", className, label);
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      const buttons = button.parentElement.querySelectorAll("button");
+      buttons.forEach(other => other.disabled = true);
+      const reply = await work().catch(() => null);
+      status.textContent = reply ? await reply.text() : "That did not work. Try again.";
+      if (reply?.ok) button.parentElement.remove();
+      else buttons.forEach(other => other.disabled = false);
+    });
+    return button;
+  }
+
+  function card(content, before) {
+    const box = element("section", "card"), status = element("p", "quiet"), row = element("div", "row");
+    status.setAttribute("role", "status");
+    if (content.kind === "job") {
+      box.append(element("p", "", content.text), element("p", "quiet", "When: " + content.schedule), status, row);
+      row.append(
+        action("Approve", "", status, () => post("/job", { id: content.id, approve: true })),
+        action("Decline", "second", status, () => post("/job", { id: content.id, approve: false })));
+    } else {
+      box.append(element("p", "quiet", "Draft to " + content.to), element("p", "", content.subject), element("p", "", content.body), status, row);
+      row.append(action("Open in Thunderbird", "", status, () => post("/draft", { to: content.to, subject: content.subject, body: content.body })));
+    }
+    show(box, before);
+  }
+
+  function mailCard() {
+    const box = element("section", "card"), status = element("p", "quiet"), row = element("div", "row");
+    status.setAttribute("role", "status");
+    const field = (label, type, placeholder = "") => {
+      const input = Object.assign(document.createElement("input"), { type, placeholder, autocomplete: "off" });
+      const wrapper = element("label", "", label);
+      wrapper.append(input);
+      box.append(wrapper);
+      return input;
+    };
+    box.append(element("p", "", "Let the assistant read your mail"),
+      element("p", "quiet", "It only copies mail to this Mac. It cannot delete or send any. Most providers want an app password, which you create in your account's security settings."));
+    const address = field("Email address", "email"), password = field("App password", "password");
+    const server = field("IMAP server (leave empty for Gmail, iCloud, Yahoo, Fastmail, GMX or Zoho)", "text", "imap.example.com");
+    box.append(status, row);
+    row.append(action("Connect", "", status, () => {
+      status.textContent = "Connecting…";
+      return post("/mail", { address: address.value, server: server.value, password: password.value });
+    }));
+    show(box);
+  }
+
+  function folderCard(folders) {
+    const box = element("section", "card"), status = element("p", "quiet"), row = element("div", "row");
+    status.setAttribute("role", "status");
+    box.append(element("p", "", "Search your documents"),
+      element("p", "quiet", (folders.length ? "It can search: " + folders.join(", ") + ". " : "") + "Choose a folder. PDFs, scans, office files and notes in it are read on this Mac and stay here."), status, row);
+    row.append(action("Choose folder", "", status, () => post("/documents", {})));
+    show(box);
+  }
+
+  function setUp(label, open) {
+    const offer = element("button", "copy", label);
+    offer.addEventListener("click", () => { offer.remove(); open(); });
+    return offer;
+  }
+
+  async function start() {
+    const state = await fetch("/state", { headers }).then(reply => reply.json());
+    state.jobs.forEach(job => card(job));
+    const offers = element("p", "offers");
+    if (!state.mail) offers.append(setUp("Connect mail", mailCard));
+    offers.append(setUp("Search documents", () => folderCard(state.folders)));
+    show(offers);
+    while (!(await fetch("/ready", { headers }).then(reply => reply.ok, () => false)))
       await new Promise(done => setTimeout(done, 1000));
     document.getElementById("status").remove();
     send.disabled = false;
@@ -68,39 +155,45 @@
     if (!question || send.disabled) return;
     send.disabled = true;
     text.value = "";
-    add("mine", question);
-    const answer = add("", "…");
+    show(element("div", "message mine", question));
+    const answer = show(element("div", "message", "…"));
+    let full = "";
+    const note = words => show(element("p", "note", words), answer);
     try {
-      const separator = "\u001e";
-      const clean = part => part.replaceAll(separator, "");
-      const body = [...history, "u" + clean(question)].join(separator);
-      const reply = await fetch("/chat", { method: "POST", body });
+      const reply = await post("/chat", [...history, { role: "user", text: question }]);
       if (!reply.ok) {
         answer.className = "message note";
         answer.textContent = await reply.text();
         return;
       }
       const hidden = Number(reply.headers.get("X-Hidden"));
-      if (hidden) answer.before(Object.assign(document.createElement("p"), {
-        className: "note",
-        textContent: hidden === 1 ? "1 personal detail was hidden from the model." : hidden + " personal details were hidden from the model.",
-      }));
-      let full = "";
+      if (hidden) note(hidden === 1 ? "1 personal detail was hidden from the model." : hidden + " personal details were hidden from the model.");
       const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+      let line = "", failed;
       for (let part; !(part = await reader.read()).done;) {
-        const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
-        answer.textContent = full += part.value;
-        if (atEnd) log.scrollTop = log.scrollHeight;
+        const lines = (line + part.value).split("\n");
+        line = lines.pop();
+        for (const event of lines.map(line => JSON.parse(line))) {
+          if (event.loading) answer.textContent = "Loading the model…";
+          if (event.tool) note(event.tool);
+          if (event.card) card(event.card, answer);
+          if (event.error) failed = event.error;
+          if (event.words) {
+            const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+            answer.textContent = full += event.words;
+            if (atEnd) log.scrollTop = log.scrollHeight;
+          }
+        }
       }
-      const copy = document.createElement("button");
-      copy.className = "copy";
-      copy.textContent = "Copy";
+      if (failed) throw failed;
+      if (!full) answer.textContent = "";
+      const copy = element("button", "copy", "Copy");
       copy.addEventListener("click", async () => {
         await navigator.clipboard.writeText(full);
         copy.textContent = "Copied";
       });
-      answer.after(copy);
-      history.push("u" + clean(question), "a" + clean(full));
+      if (full) answer.after(copy);
+      history.push({ role: "user", text: question }, { role: "assistant", text: full });
     } catch {
       answer.className = "message note";
       answer.textContent = "The answer stopped early. Try again.";
@@ -116,6 +209,6 @@
       form.requestSubmit();
     }
   });
-  waitForModel();
+  start();
 </script>
 </html>

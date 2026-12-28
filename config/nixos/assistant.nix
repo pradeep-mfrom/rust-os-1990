@@ -1,9 +1,12 @@
 # The offline assistant: a small language model, the privacy filter in front of
-# it, and a chat window. Nothing runs until the window opens.
+# it, and a chat window.
 #
-#   window ── 127.0.0.1:7799 ── aid chat-server (filter) ── Unix socket ── model
+#   window ── 127.0.0.1:7799 ── aid chat-server ── /run/a1990-model.sock ── model
+#             (with a key)      your account,                               user `aid`,
+#                               filter and tools                            no network
 #
-# The model runs as `aid` without any network, not even to this machine.
+# The model is loaded when something connects and leaves memory, and the Radeon,
+# three minutes after the last use.
 { lib, pkgs, ... }:
 
 let
@@ -18,6 +21,8 @@ let
     size = "2.7 GB";
     path = "/models/${file}";
   };
+
+  embedder.path = "/models/embedder.gguf";
 
   window = pkgs.stdenvNoCC.mkDerivation {
     name = "assistant-window";
@@ -68,9 +73,94 @@ let
     UMask = "0077";
     Restart = "on-failure";
   };
+
+  # A model behind a door: the first connection to `socket` loads the model, and
+  # the door closes again once nobody has used it for three minutes. Only then
+  # does the model leave memory.
+  modelService = { name, description, socket, file, run, extra ? { } }: {
+    sockets."${name}-door" = {
+      description = "Way to: ${description}";
+      wantedBy = [ "sockets.target" ];
+      socketConfig = {
+        ListenStream = socket;
+        SocketGroup = "wheel";
+        SocketMode = "0660";
+      };
+    };
+    services."${name}-door" = {
+      description = "Way to: ${description}";
+      requires = [ "${name}.service" ];
+      after = [ "${name}.service" ];
+      serviceConfig = confined // {
+        ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd --exit-idle-time=3min /run/aid/${name}.sock";
+        Restart = "no";
+        PrivateNetwork = true;
+        RestrictAddressFamilies = [ "AF_UNIX" ];
+      };
+    };
+    services.${name} = {
+      inherit description;
+      unitConfig = {
+        ConditionPathExists = file;
+        StopWhenUnneeded = true; # ends with the door
+      };
+      environment.XDG_CACHE_HOME = "/run/aid/cache"; # in memory
+      serviceConfig = lib.recursiveUpdate (confined // {
+        ExecStart = lib.getExe (pkgs.writeShellApplication {
+          inherit name;
+          runtimeInputs = [ pkgs.llama-cpp-vulkan ];
+          text = run "/run/aid/${name}.sock";
+        });
+        PrivateNetwork = true;
+        RestrictAddressFamilies = [ "AF_UNIX" ];
+        ReadWritePaths = [ "/run/aid" ];
+        MemoryMax = "6G";
+      }) extra;
+    };
+  };
 in
 {
   environment.systemPackages = [ open launcher ];
+
+  imports = [
+    { systemd = modelService {
+      name = "a1990-model";
+      description = "Language model for the assistant";
+      socket = "/run/a1990-model.sock";
+      file = model.path;
+      run = socket: ''
+        # Only the Radeon's driver, so the model never lands on the Intel GPU or a
+        # software renderer. Without a Radeon it runs on the processor.
+        export VK_DRIVER_FILES=/run/opengl-driver/share/vulkan/icd.d/radeon_icd.x86_64.json
+        gpu=()
+        for supply in /sys/class/power_supply/*/online; do
+          # On battery the Radeon stays asleep, because it draws a lot of power.
+          if [ -e "$supply" ] && [ "$(cat "$supply")" = 0 ]; then gpu=(--device none); fi
+        done
+        exec llama-server --host ${socket} --model ${model.path} \
+          --ctx-size 8192 --parallel 1 --no-ui --jinja "''${gpu[@]}"
+      '';
+      # The graphics cards and nothing else.
+      extra = {
+        PrivateDevices = false;
+        DevicePolicy = "closed";
+        DeviceAllow = [ "char-drm rw" ];
+        SupplementaryGroups = [ "render" "video" ];
+      };
+    }; }
+    { systemd = modelService {
+      name = "a1990-embed";
+      description = "Search by meaning for the assistant";
+      socket = "/run/a1990-embed.sock";
+      file = embedder.path;
+      run = socket: ''
+        exec llama-server --host ${socket} --model ${embedder.path} \
+          --embeddings --pooling mean --ctx-size 2048 --batch-size 2048 --ubatch-size 2048 \
+          --parallel 4 --threads 4 --device none --no-ui
+      '';
+      extra.MemoryMax = "1G";
+    }; }
+  ];
 
   systemd.services.a1990-model-download = {
     description = "Download the assistant's language model";
@@ -99,47 +189,24 @@ in
     };
   };
 
-  systemd.services.a1990-model = {
-    description = "Language model for the assistant";
-    unitConfig = {
-      ConditionPathExists = model.path;
-      StopWhenUnneeded = true; # ends with the chat page
-    };
-    serviceConfig = confined // {
-      ExecStart = lib.concatStringsSep " " [
-        (lib.getExe' pkgs.llama-cpp "llama-server")
-        "--host /run/aid/llama.sock"
-        "--model ${model.path}"
-        "--ctx-size 8192"
-        "--parallel 1"
-        "--no-webui"
-      ];
-      PrivateNetwork = true;
-      RestrictAddressFamilies = [ "AF_UNIX" ];
-      ReadWritePaths = [ "/run/aid" ];
-      MemoryMax = "6G";
+  # Runs as you, because it reads your mail and writes your reminders.
+  systemd.user.services.a1990-assistant = {
+    description = "Chat page, privacy filter and tools for the assistant";
+    path = [ "/run/current-system/sw" ];
+    serviceConfig = {
+      ExecStart = "${lib.getExe aid} chat-server 127.0.0.1:7799 /run/a1990-model.sock %t/a1990-assistant.key";
+      NoNewPrivileges = true;
+      RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" ];
+      UMask = "0077";
     };
   };
 
-  systemd.services.a1990-chat = {
-    description = "Chat page and privacy filter for the assistant";
-    requires = [ "a1990-model.service" ];
-    after = [ "a1990-model.service" ];
-    serviceConfig = confined // {
-      ExecStart = "${lib.getExe aid} chat-server 127.0.0.1:7799 /run/aid/llama.sock";
-      RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" ];
-      IPAddressAllow = "localhost";
-      IPAddressDeny = "any";
-    };
-  };
-
-  # Whoever sits at the Mac may start and stop these without a password.
+  # Whoever sits at the Mac may start the download without a password.
   security.polkit.extraConfig = ''
     polkit.addRule(function(action, subject) {
-      var units = ["a1990-model-download.service", "a1990-chat.service"];
       if (action.id == "org.freedesktop.systemd1.manage-units" &&
-          units.indexOf(action.lookup("unit")) >= 0 &&
-          ["start", "stop"].indexOf(action.lookup("verb")) >= 0 &&
+          action.lookup("unit") == "a1990-model-download.service" &&
+          action.lookup("verb") == "start" &&
           subject.active && subject.local && subject.isInGroup("wheel")) {
         return polkit.Result.YES;
       }

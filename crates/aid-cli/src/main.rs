@@ -2,13 +2,16 @@
 
 use std::env;
 use std::fs;
-use std::path::Path;
-use std::process;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{self, Command};
+use std::sync::Mutex;
 
-use aid_browser::MoliConfig;
-use aid_cron::{write_unit_pair, CronQueue};
-use aid_llm::{LlamaVulkanConfig, TOOL_CATALOG};
-use aid_mail::Maildir;
+use aid_core::conversation;
+use aid_core::tools::{update_documents, Toolbox};
+use aid_cron::{CronQueue, JobTemplate};
+use aid_llm::{LlamaVulkanConfig, Model, TOOL_CATALOG};
+use aid_mail::account;
 use aid_ocr::OcrConfig;
 use aid_sandbox::SandboxPolicy;
 use aid_voice::VoiceConfig;
@@ -30,9 +33,12 @@ fn main() {
         "sandbox-selftest" => cmd_sandbox_selftest(),
         "tools" => cmd_tools(),
         "models" => cmd_models(&args[2..]),
-        "mail" => cmd_mail(&args[2..]),
-        "cron" => cmd_cron(&args[2..]),
-        "cron-demo" => cmd_cron_demo(&args[2..]),
+        "mail" => finish(cmd_mail(&args[2..])),
+        "documents" => finish(cmd_documents(&args[2..])),
+        "pending" => finish(cmd_pending()),
+        "approve" => finish(cmd_decide(&args[2..], true)),
+        "reject" => finish(cmd_decide(&args[2..], false)),
+        "job" => finish(cmd_job(&args[2..])),
         _ => print_help(),
     }
 }
@@ -41,7 +47,6 @@ fn cmd_status() {
     let sb = SandboxPolicy::ai_worker_default();
     let ocr = OcrConfig::default();
     let voice = VoiceConfig::default();
-    let moli = MoliConfig::default();
     let llm = LlamaVulkanConfig::default();
 
     println!("A1990 Rust-First Local-Only AI OS — System Status");
@@ -51,7 +56,6 @@ fn cmd_status() {
     println!("llm       : ok={} endpoint={} gpu=DRI_PRIME={} evict={}s", llm.validate().is_ok(), llm.endpoint, llm.dri_prime, llm.idle_evict_secs);
     println!("ocr       : ok={} engine=OCRia-nano-1 use_gpu={}", ocr.validate().is_ok(), ocr.use_gpu);
     println!("voice     : ok={} trigger={:?} tts={:?} use_gpu={}", voice.validate().is_ok(), voice.trigger, voice.tts, voice.use_gpu);
-    println!("browser   : ok={} runtime={} shared_cookies={}", moli.validate().is_ok(), moli.container_runtime, moli.share_human_cookies);
     println!("tools     : {} allowlisted typed tools (no raw bash)", TOOL_CATALOG.len());
 }
 
@@ -114,151 +118,127 @@ fn cmd_proxy_selftest() {
     }
 }
 
-fn cmd_mail(rest: &[String]) {
-    let sub = rest.first().map(|s| s.as_str()).unwrap_or("");
-    let root = rest.get(1).map(|s| s.as_str()).unwrap_or("");
-    if sub.is_empty() || root.is_empty() {
-        eprintln!("usage: aid mail <list|read|draft> <maildir> [...]");
+fn finish(result: io::Result<()>) {
+    if let Err(error) = result {
+        eprintln!("{error}");
         process::exit(1);
     }
-    let md = Maildir::new(root);
-    match sub {
-        "list" => {
-            let limit: usize = rest.get(2).and_then(|s| s.parse().ok()).unwrap_or(20);
-            match md.list_unread(limit) {
-                Ok(items) => {
-                    for h in items {
-                        println!("{} | {} | {}", h.id, h.from, h.subject);
-                    }
-                }
-                Err(e) => {
-                    eprintln!("mail list error: {e}");
-                    process::exit(1);
-                }
+}
+
+fn home() -> io::Result<PathBuf> {
+    env::var_os("HOME").map(PathBuf::from).ok_or_else(|| io::Error::other("HOME is not set"))
+}
+
+fn model() -> Model {
+    Model::new(env::var_os("AID_MODEL_SOCKET").unwrap_or_else(|| "/run/a1990-model.sock".into()))
+}
+
+fn notify(title: &str, text: &str) -> io::Result<()> {
+    let status = Command::new("notify-send").args(["--app-name=Assistant", "--icon=org.a1990.Assistant", "--", title, text]).status()?;
+    if status.success() { Ok(()) } else { Err(io::Error::other("the notification could not be shown")) }
+}
+
+fn cmd_mail(rest: &[String]) -> io::Result<()> {
+    let toolbox = Toolbox::in_home(&home()?);
+    match rest.first().map(String::as_str) {
+        Some("list") => {
+            for mail in toolbox.maildir().list_unread(0, 50)? {
+                println!("{} | {} | {} | {}", mail.id, mail.date, mail.from, mail.subject);
             }
+            Ok(())
         }
-        "read" => {
-            let Some(id) = rest.get(2) else {
-                eprintln!("usage: aid mail read <maildir> <id>");
-                process::exit(1);
-            };
-            match md.read_message(id) {
-                Ok(m) => {
-                    println!("From: {}\nSubject: {}\n\n{}", m.header.from, m.header.subject, m.body_text);
-                }
-                Err(e) => {
-                    eprintln!("mail read error: {e}");
-                    process::exit(1);
-                }
-            }
+        Some("sync") if !toolbox.mail.is_connected() => Ok(()),
+        Some("sync") => {
+            account::fetch(&toolbox.mail)?;
+            mail_digest(&toolbox)
         }
-        "draft" => {
-            if rest.len() < 6 {
-                eprintln!("usage: aid mail draft <maildir> <id> <to> <subject> <body>");
-                process::exit(1);
-            }
-            match md.create_draft(&rest[2], &rest[3], &rest[4], &rest[5..].join(" ")) {
-                Ok(path) => println!("draft saved: {}", path.display()),
-                Err(e) => {
-                    eprintln!("mail draft error: {e}");
-                    process::exit(1);
-                }
-            }
+        Some("digest") => mail_digest(&toolbox),
+        _ => Err(io::Error::other("usage: aid mail <list|sync|digest>")),
+    }
+}
+
+/// Without new mail this ends before the model is touched, so it stays unloaded.
+fn mail_digest(toolbox: &Toolbox) -> io::Result<()> {
+    let gateway = Mutex::new(PrivacyGateway::new(PrivacyMode::Maximum));
+    match conversation::mail_digest(&model(), &gateway, toolbox)? {
+        Some(summary) => {
+            println!("{summary}");
+            notify("New mail", &summary)
         }
-        _ => {
-            eprintln!("unknown mail subcommand: {sub}");
-            process::exit(1);
+        None => {
+            println!("No new mail.");
+            Ok(())
         }
     }
 }
 
-fn cmd_cron(rest: &[String]) {
-    let sub = rest.first().map(|s| s.as_str()).unwrap_or("");
-    let qpath = rest.get(1).map(|s| Path::new(s.as_str()));
-    let Some(qpath) = qpath else {
-        eprintln!("usage: aid cron <pending|propose|approve|reject> <queue.tsv> [...]");
-        process::exit(1);
+fn cmd_documents(rest: &[String]) -> io::Result<()> {
+    let toolbox = Toolbox::in_home(&home()?);
+    match rest {
+        [action, folder] if action == "add" => toolbox.documents.choose(&Path::new(folder).canonicalize()?),
+        [action, folder] if action == "remove" => toolbox.documents.forget(Path::new(folder)),
+        [action] if action == "list" => {
+            for folder in toolbox.documents.chosen() {
+                println!("{}", folder.display());
+            }
+            Ok(())
+        }
+        [action] if action == "update" => {
+            let changes = update_documents(&toolbox)?;
+            println!("{} read, {} gone, {} unreadable", changes.added, changes.removed, changes.unreadable);
+            Ok(())
+        }
+        _ => Err(io::Error::other("usage: aid documents <list|update|add <folder>|remove <folder>>")),
+    }
+}
+
+fn cmd_pending() -> io::Result<()> {
+    for job in CronQueue::open(&aid_cron::queue_file(&home()?))?.pending()? {
+        println!("{} | {} | {}", job.id, job.schedule, job.describe());
+    }
+    Ok(())
+}
+
+fn cmd_decide(rest: &[String], approve: bool) -> io::Result<()> {
+    let id = rest
+        .first()
+        .and_then(|id| id.parse().ok())
+        .ok_or_else(|| io::Error::other("usage: aid <approve|reject> <number from aid pending>"))?;
+    let home = home()?;
+    let queue = CronQueue::open(&aid_cron::queue_file(&home))?;
+    if !approve {
+        return queue.reject(id);
+    }
+    let job = queue.approve(id, &aid_cron::units_folder(&home))?;
+    aid_cron::start_timer(&job)?;
+    println!("Approved: {} ({})", job.describe(), job.schedule);
+    Ok(())
+}
+
+/// What an approved job's timer runs.
+fn cmd_job(rest: &[String]) -> io::Result<()> {
+    let [template, params] = rest else {
+        return Err(io::Error::other("usage: aid job <template> <params>"));
     };
-    let mut q = match CronQueue::load_from(qpath) {
-        Ok(q) => q,
-        Err(e) => {
-            eprintln!("cron load error: {e}");
-            process::exit(1);
+    match JobTemplate::from_id(template) {
+        Some(JobTemplate::ReminderNotify) => notify("Reminder", params),
+        Some(JobTemplate::DailyMailDigest) => mail_digest(&Toolbox::in_home(&home()?)),
+        Some(JobTemplate::BackupHome) => {
+            let status = Command::new("deja-dup").arg("--backup").status()?;
+            if status.success() { Ok(()) } else { Err(io::Error::other("the backup did not finish")) }
         }
-    };
-    match sub {
-        "pending" => {
-            for j in q.pending() {
-                println!("#{} {} ({}) [{}]", j.id, j.name, j.on_calendar, j.template);
+        Some(JobTemplate::GitRepoStatus) => {
+            let output = Command::new("git").args(["-C", params, "status", "--short"]).output()?;
+            if !output.status.success() {
+                return notify("Unsaved changes", &format!("{params} could not be read."));
+            }
+            let changes = String::from_utf8_lossy(&output.stdout);
+            match changes.lines().count() {
+                0 => Ok(()),
+                count => notify("Unsaved changes", &format!("{count} changed files in {params}")),
             }
         }
-        "propose" => {
-            if rest.len() < 5 {
-                eprintln!("usage: aid cron propose <queue.tsv> <name> <on_calendar> <template> [arg]");
-                process::exit(1);
-            }
-            let arg = rest.get(5).map(|s| s.as_str()).unwrap_or("");
-            match q.propose(&rest[2], &rest[3], &rest[4], arg) {
-                Ok(id) => {
-                    if let Err(e) = q.save_to(qpath) {
-                        eprintln!("cron save error: {e}");
-                        process::exit(1);
-                    }
-                    println!("proposed pending job #{id}");
-                }
-                Err(e) => {
-                    eprintln!("{e}");
-                    process::exit(1);
-                }
-            }
-        }
-        "approve" => {
-            let Some(id) = rest.get(2).and_then(|s| s.parse::<u64>().ok()) else {
-                eprintln!("usage: aid cron approve <queue.tsv> <id> [units_dir]");
-                process::exit(1);
-            };
-            match q.approve(id) {
-                Ok(pair) => {
-                    if let Some(dir) = rest.get(3) {
-                        if let Err(e) = write_unit_pair(Path::new(dir), &pair) {
-                            eprintln!("unit write error: {e}");
-                            process::exit(1);
-                        }
-                        println!("approved #{id} -> wrote {} & {} to {dir}", pair.service_name, pair.timer_name);
-                    } else {
-                        println!("=== {} ===\n{}", pair.service_name, pair.service_content);
-                        println!("=== {} ===\n{}", pair.timer_name, pair.timer_content);
-                    }
-                    if let Err(e) = q.save_to(qpath) {
-                        eprintln!("cron save error: {e}");
-                        process::exit(1);
-                    }
-                }
-                Err(e) => {
-                    eprintln!("{e}");
-                    process::exit(1);
-                }
-            }
-        }
-        "reject" => {
-            let Some(id) = rest.get(2).and_then(|s| s.parse::<u64>().ok()) else {
-                eprintln!("usage: aid cron reject <queue.tsv> <id>");
-                process::exit(1);
-            };
-            if let Err(e) = q.reject(id) {
-                eprintln!("{e}");
-                process::exit(1);
-            }
-            if let Err(e) = q.save_to(qpath) {
-                eprintln!("cron save error: {e}");
-                process::exit(1);
-            }
-            println!("rejected job #{id}");
-        }
-        _ => {
-            eprintln!("unknown cron subcommand: {sub}");
-            process::exit(1);
-        }
+        None => Err(io::Error::other("there is no such kind of job")),
     }
 }
 
@@ -283,14 +263,11 @@ fn cmd_guard_proxy(rest: &[String]) {
 }
 
 fn cmd_chat_server(rest: &[String]) {
-    let [address, model_socket] = rest else {
-        eprintln!("usage: aid chat-server <127.0.0.1:port> <model_socket>");
+    let [address, model_socket, key_file] = rest else {
+        eprintln!("usage: aid chat-server <127.0.0.1:port> <model_socket> <key_file>");
         process::exit(1);
     };
-    if let Err(e) = aid_chat::serve(address, Path::new(model_socket)) {
-        eprintln!("chat-server error: {e}");
-        process::exit(1);
-    }
+    finish(home().and_then(|home| aid_chat::serve(address, Path::new(model_socket), &home, Path::new(key_file))));
 }
 
 fn cmd_tools() {
@@ -389,22 +366,6 @@ fn cmd_models(rest: &[String]) {
     }
 }
 
-fn cmd_cron_demo(rest: &[String]) {
-    let tpl = rest.first().map(|s| s.as_str()).unwrap_or("daily_mail_digest");
-    let mut q = CronQueue::new();
-    match q.propose("demo-job", "*-*-* 08:30:00", tpl, "") {
-        Ok(id) => {
-            let pair = q.approve(id).expect("approve pending");
-            println!("=== {} ===\n{}", pair.service_name, pair.service_content);
-            println!("=== {} ===\n{}", pair.timer_name, pair.timer_content);
-        }
-        Err(e) => {
-            eprintln!("{e}");
-            process::exit(1);
-        }
-    }
-}
-
 fn print_help() {
     println!("aid — A1990 Rust-First Local-Only AI OS CLI");
     println!("Commands:");
@@ -416,9 +377,10 @@ fn print_help() {
     println!("  ipc-selftest          Run 0600 Unix-socket capability token & rustguard IPC test");
     println!("  serve-ipc <sock> <tk> Start capability-gated 0600 Unix-socket IPC daemon");
     println!("  sandbox-selftest      Run live namespace + NO_NEW_PRIVS + seccomp + Landlock test");
-    println!("  mail <list|read|draft> <maildir> [...]");
-    println!("  cron <pending|propose|approve|reject> <queue.tsv> [...]");
+    println!("  mail <list|sync|digest>  Show unread mail, fetch it, or summarise what is new");
+    println!("  documents <list|add|remove|update>  Choose the folders the assistant may search");
+    println!("  pending               List jobs the assistant suggested");
+    println!("  approve|reject <n>    Decide about one of them");
     println!("  tools                 List allowlisted typed LLM tools");
     println!("  models [list|verify]  Inspect or verify post-install models.toml");
-    println!("  cron-demo [template]  Preview an approved systemd --user unit pair");
 }

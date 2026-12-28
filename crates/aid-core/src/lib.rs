@@ -1,7 +1,9 @@
 //! aid-core — Core daemon policies, model TTL scheduler, and privacy-routed requests.
 
+pub mod conversation;
 pub mod ipc;
 pub mod pipeline;
+pub mod tools;
 
 use rustguard::{PrivacyGateway, PrivacyMode};
 

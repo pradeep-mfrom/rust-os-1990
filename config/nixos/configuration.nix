@@ -45,8 +45,11 @@ in
     ./ai-runtime.nix
     ./assistant.nix
     ./backup.nix
+    ./documents.nix
     ./look/look.nix
+    ./mail.nix
     ./office.nix
+    ./web-reader.nix
   ];
 
   networking.hostName = "a1990-rust-os";
@@ -71,6 +74,15 @@ in
   # ── Administration ─────────────────────────────────────────────────────────
   # The installer creates your account, so no name or password is stored here.
   security.sudo-rs.enable = true;
+
+  # Sets the clock from the internet; the Rust stand-in for systemd-timesyncd.
+  services.timesyncd.enable = false;
+  services.ntpd-rs.enable = true;
+
+  # Keeps passwords for apps, encrypted, and opens when you sign in.
+  services.oo7.enable = true;
+  services.gnome.gnome-keyring.enable = lib.mkForce false;
+  security.pam.services = lib.genAttrs [ "greetd" "cosmic-greeter" ] (_: { oo7.enable = true; });
 
   # ── Sound, network, Bluetooth, printing, scanning ──────────────────────────
   services.pipewire = {
@@ -173,7 +185,6 @@ in
     mako
 
     # Privacy and backup
-    isync
     rage
     restic
   ];

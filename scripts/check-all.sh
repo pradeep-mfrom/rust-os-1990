@@ -12,7 +12,7 @@ echo "=== 2. aid CLI smoke checks ==="
 cargo run -q --bin aid -- status
 cargo run -q --bin aid -- tools
 cargo run -q --bin aid -- models list models.toml
-cargo run -q --bin aid -- cron-demo daily_mail_digest
+cargo run -q --bin aid -- pending
 
 echo "=== 3. Lab kernel safety check (no nvme/ahci/vmd/sdhci/mmc_block) ==="
 if [ -f dist/kernel/modules.list ]; then

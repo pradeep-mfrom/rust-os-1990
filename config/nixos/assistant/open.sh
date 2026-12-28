@@ -1,7 +1,8 @@
-# Opens the assistant: gets the model the first time, starts it, shows the window,
-# and stops the model again when the window closes, so it uses no memory.
+# Opens the assistant: gets the model the first time, starts the chat page and
+# shows the window. The model leaves memory by itself soon after.
 
-trap 'systemctl stop a1990-chat' EXIT
+key="$XDG_RUNTIME_DIR/a1990-assistant.key"
+trap 'systemctl --user stop a1990-assistant' EXIT
 
 if [ ! -f "$A1990_MODEL" ]; then
   zenity --question --title Assistant --width 440 --ok-label Download \
@@ -13,8 +14,14 @@ if [ ! -f "$A1990_MODEL" ]; then
   fi
 fi
 
-if ! systemctl start a1990-chat; then
+rm -f "$key"
+systemctl --user restart a1990-assistant || true
+for _ in $(seq 50); do
+  [ -s "$key" ] && break
+  sleep 0.1
+done
+if [ ! -s "$key" ]; then
   zenity --error --title Assistant --width 440 --text "The assistant could not start."
   exit 1
 fi
-assistant-window http://127.0.0.1:7799/
+assistant-window http://127.0.0.1:7799/ "$key"

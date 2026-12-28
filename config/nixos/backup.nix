@@ -1,13 +1,11 @@
 # Encrypted backups to a USB drive, a network folder or a cloud account, with the
 # "Backups" app. It keeps backing up on its own once you pick a place and turn on
-# "Back up automatically".
+# "Back up automatically". The backup password is kept in the login keyring.
 { pkgs, ... }:
 
 {
   environment.systemPackages = [ pkgs.deja-dup ];
 
-  # The app keeps the backup password in the login keyring.
-  services.gnome.gnome-keyring.enable = true;
   # Lets it find USB drives and network folders.
   services.gvfs.enable = true;
 

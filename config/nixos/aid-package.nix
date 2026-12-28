@@ -1,5 +1,5 @@
 # Builds the `aid` command from this repository and runs its unit tests.
-{ lib, rustPlatform }:
+{ lib, rustPlatform, pkg-config, sqlite }:
 
 let
   root = ../..;
@@ -18,6 +18,9 @@ rustPlatform.buildRustPackage {
   };
 
   cargoLock.lockFile = root + "/Cargo.lock";
+
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [ sqlite ];
 
   meta = {
     description = "Command line tool for the A1990 local AI runtime";

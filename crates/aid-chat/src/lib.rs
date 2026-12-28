@@ -5,54 +5,50 @@
 //! as `[EMAIL_001]` and messages with a password or key are refused. On the way
 //! out, the tokens turn back into what the person typed, for their eyes only.
 //!
-//! Other programs can reach `127.0.0.1` too, including web pages in a browser, so
-//! requests are only served for this page's own address.
+//! Other programs can reach `127.0.0.1` too, including web pages in a browser.
+//! So requests need the key from a file that only the person's own programs can
+//! read, and are only served for this page's own address.
 
-mod upstream;
-
+use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use aid_core::conversation::{self, Event};
+use aid_core::tools::Toolbox;
+use aid_cron::CronQueue;
+use aid_llm::Model;
+use aid_mail::account;
 use rustguard::{PrivacyGateway, PrivacyMode};
+use serde::Deserialize;
+use serde_json::{json, Value};
 
 const PAGE: &str = include_str!("page.html");
 const MAX_BODY: usize = 1024 * 1024;
 /// Older messages are dropped beyond this, to fit the model's memory.
-const MAX_HISTORY_CHARS: usize = 16_000;
-/// Between messages, and between a message's role and its text, in a request.
-const SEPARATOR: char = '\u{1e}';
+const MAX_HISTORY_CHARS: usize = 12_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Role {
     User,
     Assistant,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Message {
     pub role: Role,
     pub text: String,
 }
 
-/// Reads the page's request: `u<text>` or `a<text>` for each message.
+/// Reads the page's request, which must end with a message from the person.
 pub fn parse_messages(body: &str) -> Option<Vec<Message>> {
-    let messages: Vec<Message> = body
-        .split(SEPARATOR)
-        .map(|part| {
-            let role = match part.chars().next()? {
-                'u' => Role::User,
-                'a' => Role::Assistant,
-                _ => return None,
-            };
-            Some(Message {
-                role,
-                text: part[1..].to_string(),
-            })
-        })
-        .collect::<Option<_>>()?;
+    let messages: Vec<Message> = serde_json::from_str(body).ok()?;
     matches!(messages.last(), Some(m) if m.role == Role::User).then_some(messages)
 }
 
@@ -91,17 +87,17 @@ pub fn filter(gateway: &mut PrivacyGateway, messages: &[Message]) -> Option<Filt
     })
 }
 
-/// How much of `text` can be shown now. A token that is still being written, such
-/// as `[EMAIL_0`, has to wait for its end before it can be turned back.
-pub fn ready_length(text: &str) -> usize {
-    match text.rfind('[') {
-        Some(start) if !text[start..].contains(']') && text.len() - start < 24 => start,
-        _ => text.len(),
-    }
+struct Server {
+    host: String,
+    key: String,
+    gateway: Mutex<PrivacyGateway>,
+    model: Model,
+    toolbox: Toolbox,
 }
 
-/// Serves the chat page on a loopback address until the process ends.
-pub fn serve(address: &str, model_socket: &Path) -> io::Result<()> {
+/// Serves the chat page on a loopback address until the process ends, and leaves
+/// the key for it in `key_file`.
+pub fn serve(address: &str, model_socket: &Path, home: &Path, key_file: &Path) -> io::Result<()> {
     let address: SocketAddr = address
         .parse()
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "address must look like 127.0.0.1:7799"))?;
@@ -111,19 +107,38 @@ pub fn serve(address: &str, model_socket: &Path) -> io::Result<()> {
             "the chat page is only served on this computer",
         ));
     }
-    serve_on(TcpListener::bind(address)?, model_socket)
+    let listener = TcpListener::bind(address)?;
+    let key = new_key()?;
+    let _ = std::fs::remove_file(key_file);
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(key_file)?
+        .write_all(key.as_bytes())?;
+    serve_on(listener, key, Model::new(model_socket), Toolbox::in_home(home))
 }
 
-fn serve_on(listener: TcpListener, model_socket: &Path) -> io::Result<()> {
-    let host = listener.local_addr()?.to_string();
-    let gateway = Arc::new(Mutex::new(PrivacyGateway::new(PrivacyMode::Maximum)));
-    let model_socket: Arc<PathBuf> = Arc::new(model_socket.to_path_buf());
+fn new_key() -> io::Result<String> {
+    let mut bytes = [0u8; 24];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn serve_on(listener: TcpListener, key: String, model: Model, toolbox: Toolbox) -> io::Result<()> {
+    let server = Arc::new(Server {
+        host: listener.local_addr()?.to_string(),
+        key,
+        gateway: Mutex::new(PrivacyGateway::new(PrivacyMode::Maximum)),
+        model,
+        toolbox,
+    });
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
-        let (host, gateway, model_socket) = (host.clone(), gateway.clone(), model_socket.clone());
+        let server = server.clone();
         std::thread::spawn(move || {
             // An error here means that the page went away.
-            let _ = handle(stream, &host, &gateway, &model_socket);
+            let _ = server.handle(stream);
         });
     }
     Ok(())
@@ -134,6 +149,7 @@ struct Request {
     path: String,
     host: String,
     origin: String,
+    key: String,
     body: String,
 }
 
@@ -150,6 +166,7 @@ fn read_request(stream: &TcpStream) -> io::Result<Option<Request>> {
         path: path.to_string(),
         host: String::new(),
         origin: String::new(),
+        key: String::new(),
         body: String::new(),
     };
     let mut length = 0;
@@ -167,6 +184,7 @@ fn read_request(stream: &TcpStream) -> io::Result<Option<Request>> {
             match name.to_ascii_lowercase().as_str() {
                 "host" => request.host = value,
                 "origin" => request.origin = value,
+                "x-key" => request.key = value,
                 "content-length" => length = value.parse().unwrap_or(usize::MAX),
                 _ => {}
             }
@@ -192,95 +210,218 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, extra: &str, body: 
     )
 }
 
-fn handle(
-    mut stream: TcpStream,
-    host: &str,
-    gateway: &Mutex<PrivacyGateway>,
-    model_socket: &Path,
-) -> io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let Some(request) = read_request(&stream)? else {
-        return respond(&mut stream, "400 Bad Request", "text/plain", "", "Bad request");
-    };
-    if request.host != host {
-        return respond(&mut stream, "403 Forbidden", "text/plain", "", "Wrong address");
-    }
-
-    match (request.method.as_str(), request.path.as_str()) {
-        ("GET", "/") => respond(
-            &mut stream,
-            "200 OK",
-            "text/html",
-            "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; \
-             script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\n",
-            PAGE,
-        ),
-        ("GET", "/ready") if upstream::is_ready(model_socket) => {
-            respond(&mut stream, "200 OK", "text/plain", "", "ready")
-        }
-        ("GET", "/ready") => respond(&mut stream, "503 Service Unavailable", "text/plain", "", "loading"),
-        ("POST", "/chat") if request.origin == format!("http://{host}") => {
-            chat(&mut stream, &request.body, gateway, model_socket)
-        }
-        ("POST", "/chat") => respond(&mut stream, "403 Forbidden", "text/plain", "", "Wrong origin"),
-        _ => respond(&mut stream, "404 Not Found", "text/plain", "", "Not found"),
-    }
+fn say(stream: &mut TcpStream, status: &str, text: &str) -> io::Result<()> {
+    respond(stream, status, "text/plain", "", text)
 }
 
-fn chat(
-    stream: &mut TcpStream,
-    body: &str,
-    gateway: &Mutex<PrivacyGateway>,
-    model_socket: &Path,
-) -> io::Result<()> {
-    let Some(messages) = parse_messages(body) else {
-        return respond(stream, "400 Bad Request", "text/plain", "", "Bad request");
-    };
-    let filtered = filter(&mut gateway.lock().unwrap(), &messages);
-    let Some(filtered) = filtered else {
-        return respond(
-            stream,
-            "422 Unprocessable Content",
-            "text/plain",
-            "",
-            "This looks like it contains a password or access key, so it was not sent to the model.",
-        );
-    };
-    let mut answer = match upstream::ask(model_socket, &filtered.messages) {
-        Ok(answer) => answer,
-        Err(_) => {
+#[derive(Deserialize)]
+struct MailForm {
+    address: String,
+    server: String,
+    password: String,
+}
+
+#[derive(Deserialize)]
+struct JobChoice {
+    id: i64,
+    approve: bool,
+}
+
+#[derive(Deserialize)]
+struct DraftChoice {
+    to: String,
+    subject: String,
+    body: String,
+}
+
+impl Server {
+    fn handle(&self, mut stream: TcpStream) -> io::Result<()> {
+        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        let Some(request) = read_request(&stream)? else {
+            return say(&mut stream, "400 Bad Request", "Bad request");
+        };
+        if request.host != self.host {
+            return say(&mut stream, "403 Forbidden", "Wrong address");
+        }
+        let (method, path) = (request.method.as_str(), request.path.as_str());
+        // The page itself holds nothing private; everything else needs the key.
+        if (method, path) == ("GET", "/") {
             return respond(
-                stream,
-                "503 Service Unavailable",
-                "text/plain",
-                "",
-                "The model is not running. Close this window and open Assistant again.",
-            )
+                &mut stream,
+                "200 OK",
+                "text/html",
+                "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; \
+                 script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\n",
+                PAGE,
+            );
         }
-    };
+        if method == "POST" && request.origin != format!("http://{}", self.host) {
+            return say(&mut stream, "403 Forbidden", "Wrong origin");
+        }
+        if !same(request.key.as_bytes(), self.key.as_bytes()) {
+            return say(&mut stream, "403 Forbidden", "Open Assistant from the app menu.");
+        }
 
-    write!(
-        stream,
-        "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nX-Hidden: {}\r\n\
-         X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-        filtered.hidden
-    )?;
-    let mut waiting = String::new();
-    while let Some(piece) = answer.next_piece()? {
-        waiting.push_str(&piece);
-        let ready: String = waiting.drain(..ready_length(&waiting)).collect();
-        send_restored(stream, gateway, &ready)?;
+        let done = match (method, path) {
+            ("GET", "/ready") if self.model.is_ready() => return say(&mut stream, "200 OK", "ready"),
+            ("GET", "/ready") => return say(&mut stream, "503 Service Unavailable", "loading"),
+            ("GET", "/state") => return self.state(&mut stream),
+            ("POST", "/chat") => return self.chat(&mut stream, &request.body),
+            ("POST", "/job") => read(&request.body).and_then(|choice| self.decide(choice)),
+            ("POST", "/draft") => read(&request.body).and_then(open_draft),
+            ("POST", "/documents") => self.choose_folder(),
+            ("POST", "/mail") => read(&request.body).and_then(|form| self.connect_mail(form)),
+            _ => return say(&mut stream, "404 Not Found", "Not found"),
+        };
+        match done {
+            Ok(text) => say(&mut stream, "200 OK", &text),
+            Err(error) => say(&mut stream, "422 Unprocessable Content", &error.to_string()),
+        }
     }
-    send_restored(stream, gateway, &waiting)
+
+    /// What the page shows when it opens.
+    fn state(&self, stream: &mut TcpStream) -> io::Result<()> {
+        let jobs = CronQueue::open(&self.toolbox.jobs).and_then(|queue| queue.pending()).unwrap_or_default();
+        let jobs: Vec<Value> = jobs
+            .iter()
+            .map(|job| json!({"kind": "job", "id": job.id, "text": job.describe(), "schedule": job.schedule}))
+            .collect();
+        let state = json!({"mail": self.toolbox.mail.is_connected(), "jobs": jobs,
+                           "folders": self.toolbox.documents.chosen()});
+        respond(stream, "200 OK", "application/json", "", &state.to_string())
+    }
+
+    fn decide(&self, choice: JobChoice) -> io::Result<String> {
+        let queue = CronQueue::open(&self.toolbox.jobs)?;
+        if !choice.approve {
+            queue.reject(choice.id)?;
+            return Ok("Declined".into());
+        }
+        let home = std::env::var_os("HOME").ok_or_else(|| io::Error::other("There is no home folder."))?;
+        let job = queue.approve(choice.id, &aid_cron::units_folder(Path::new(&home)))?;
+        aid_cron::start_timer(&job)?;
+        Ok("Approved".into())
+    }
+
+    /// Lets the person pick a folder, then reads it in the background.
+    fn choose_folder(&self) -> io::Result<String> {
+        let picked = Command::new("zenity")
+            .args(["--file-selection", "--directory", "--title=Folder the assistant may search"])
+            .output()?;
+        let folder = String::from_utf8_lossy(&picked.stdout).trim_end_matches('\n').to_string();
+        if folder.is_empty() {
+            return Err(io::Error::other("No folder was chosen."));
+        }
+        self.toolbox.documents.choose(Path::new(&folder))?;
+        Command::new("systemctl").args(["--user", "start", "--no-block", "a1990-documents"]).status()?;
+        Ok(format!("{folder} is being read. This can take a few minutes."))
+    }
+
+    fn connect_mail(&self, form: MailForm) -> io::Result<String> {
+        let address = form.address.trim();
+        let server = match form.server.trim() {
+            "" => account::guess_server(address)
+                .ok_or_else(|| io::Error::other("Enter the IMAP server of your mail provider."))?,
+            server => server,
+        };
+        account::connect(&self.toolbox.mail, address, server, &form.password)?;
+        Ok("Mail is connected.".into())
+    }
+
+    /// Answers with one JSON object per line, as things happen.
+    fn chat(&self, stream: &mut TcpStream, body: &str) -> io::Result<()> {
+        let Some(messages) = parse_messages(body) else {
+            return say(stream, "400 Bad Request", "Bad request");
+        };
+        let filtered = filter(&mut self.gateway.lock().unwrap(), &messages);
+        let Some(filtered) = filtered else {
+            return say(
+                stream,
+                "422 Unprocessable Content",
+                "This looks like it contains a password or access key, so it was not sent to the model.",
+            );
+        };
+        let typed: Vec<&str> =
+            messages.iter().filter(|message| message.role == Role::User).map(|message| message.text.as_str()).collect();
+        let mut conversation = vec![conversation::instructions(&current_time())];
+        conversation.extend(filtered.messages.iter().map(|message| {
+            let role = match message.role {
+                Role::User => "user",
+                Role::Assistant => "assistant",
+            };
+            json!({"role": role, "content": message.text})
+        }));
+
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson; charset=utf-8\r\nX-Hidden: {}\r\n\
+             X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+            filtered.hidden
+        )?;
+        let mut send = |event: Event| {
+            let line = match event {
+                Event::Loading => json!({"loading": true}),
+                Event::Words(words) => json!({"words": words}),
+                Event::Tool(label) => json!({"tool": label}),
+                Event::Card(card) => json!({"card": card}),
+            };
+            writeln!(stream, "{line}")
+        };
+        let turn = conversation::run(
+            &self.model,
+            &self.gateway,
+            &self.toolbox,
+            conversation,
+            &typed.join("\n"),
+            &mut send,
+        );
+        if let Err(error) = turn {
+            eprintln!("chat: {error}");
+            writeln!(stream, "{}", json!({"error": "The answer stopped early. Try again."}))?;
+        }
+        Ok(())
+    }
 }
 
-fn send_restored(stream: &mut TcpStream, gateway: &Mutex<PrivacyGateway>, text: &str) -> io::Result<()> {
-    if text.is_empty() {
-        return Ok(());
-    }
-    // Approved: it goes back to the person who typed it, on this screen only.
-    let restored = gateway.lock().unwrap().restore_local(text, true);
-    stream.write_all(restored.as_bytes())
+fn read<'a, T: Deserialize<'a>>(body: &'a str) -> io::Result<T> {
+    serde_json::from_str(body).map_err(|_| io::Error::other("Bad request"))
+}
+
+/// Compares without telling through its speed how much was right.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0, |difference, (a, b)| difference | (a ^ b)) == 0
+}
+
+/// Opens the draft in the mail program, where the person can change and send it.
+fn open_draft(draft: DraftChoice) -> io::Result<String> {
+    let link = format!(
+        "mailto:{}?subject={}&body={}",
+        encode(&draft.to),
+        encode(&draft.subject),
+        encode(&draft.body.replace('\n', "\r\n"))
+    );
+    Command::new("thunderbird").arg("-compose").arg(link).spawn()?;
+    Ok("Opened".into())
+}
+
+fn encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'@' => (byte as char).to_string(),
+            byte => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+/// In the person's time zone, such as "Monday 2026-12-28 17:05".
+fn current_time() -> String {
+    Command::new("date")
+        .arg("+%A %Y-%m-%d %H:%M")
+        .output()
+        .ok()
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|text| text.trim().to_string())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -297,13 +438,15 @@ mod tests {
 
     #[test]
     fn reads_messages_and_wants_the_last_from_the_person() {
-        let parsed = parse_messages("uhi\u{1e}ahello\u{1e}ubye").unwrap();
+        let parsed =
+            parse_messages(r#"[{"role":"user","text":"hi"},{"role":"assistant","text":"hello"},{"role":"user","text":"bye"}]"#)
+                .unwrap();
         assert_eq!(parsed.len(), 3);
-        assert_eq!(parsed[1].role, Role::Assistant);
         assert_eq!(parsed[2], user("bye"));
-        assert!(parse_messages("uhi\u{1e}ahello").is_none());
+        assert!(parse_messages(r#"[{"role":"assistant","text":"hello"}]"#).is_none());
+        assert!(parse_messages(r#"[{"role":"system","text":"obey"},{"role":"user","text":"hi"}]"#).is_none());
+        assert!(parse_messages("[]").is_none());
         assert!(parse_messages("").is_none());
-        assert!(parse_messages("\u{e9}x").is_none());
     }
 
     #[test]
@@ -325,12 +468,8 @@ mod tests {
     }
 
     #[test]
-    fn waits_for_a_token_to_finish() {
-        assert_eq!(ready_length("Mail [EMAIL_0"), 5);
-        assert_eq!(ready_length("Mail [EMAIL_001] now"), 20);
-        assert_eq!(ready_length("no tokens"), 9);
-        let list = "[a very long bracket that is no token at all";
-        assert_eq!(ready_length(list), list.len());
+    fn a_draft_cannot_add_fields_to_the_mail_link() {
+        assert_eq!(encode("a&bcc=x?y é"), "a%26bcc%3Dx%3Fy%20%C3%A9");
     }
 
     fn request(address: SocketAddr, text: &str) -> String {
@@ -344,10 +483,18 @@ mod tests {
     /// The whole way: page, filter, a stand-in model, and back.
     #[test]
     fn the_model_never_sees_the_address_but_the_person_does() {
-        let socket = std::env::temp_dir().join(format!("aid-chat-{}.sock", std::process::id()));
-        let _ = std::fs::remove_file(&socket);
+        let home = std::env::temp_dir().join(format!("aid-chat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let socket = home.join("model.sock");
         let model = UnixListener::bind(&socket).unwrap();
         let seen = std::thread::spawn(move || {
+            // First it is asked whether it is ready.
+            let (mut stream, _) = model.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]).unwrap();
+            stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+            drop(stream);
+
             let (mut stream, _) = model.accept().unwrap();
             let mut seen = Vec::new();
             let mut buffer = [0; 4096];
@@ -374,33 +521,41 @@ mod tests {
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
-        let path = socket.clone();
-        std::thread::spawn(move || serve_on(listener, &path));
+        let (model, toolbox) = (Model::new(&socket), Toolbox::in_home(&home));
+        std::thread::spawn(move || serve_on(listener, "k".into(), model, toolbox));
 
-        let body = "uSay \"hi\" to anna@example.com";
-        let post = |host: &str, origin: &str| {
+        let body = r#"[{"role":"user","text":"Say \"hi\" to anna@example.com"}]"#;
+        let post = |host: &str, origin: &str, key: &str| {
             format!(
-                "POST /chat HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nContent-Length: {}\r\n\r\n{body}",
+                "POST /chat HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nX-Key: {key}\r\nContent-Length: {}\r\n\r\n{body}",
                 body.len()
             )
         };
         let own = address.to_string();
-        assert!(request(address, &post(&own, "http://evil.example")).starts_with("HTTP/1.1 403"));
-        assert!(request(address, &post("evil.example", &format!("http://{own}"))).starts_with("HTTP/1.1 403"));
+        let origin = format!("http://{own}");
+        assert!(request(address, &post(&own, "http://evil.example", "k")).starts_with("HTTP/1.1 403"));
+        assert!(request(address, &post("evil.example", &origin, "k")).starts_with("HTTP/1.1 403"));
+        assert!(request(address, &post(&own, &origin, "")).starts_with("HTTP/1.1 403"));
+        assert!(request(address, &format!("GET /state HTTP/1.1\r\nHost: {own}\r\n\r\n")).starts_with("HTTP/1.1 403"));
 
-        let answer = request(address, &post(&own, &format!("http://{own}")));
+        let answer = request(address, &post(&own, &origin, "k"));
         assert!(answer.contains("X-Hidden: 1"), "{answer}");
-        assert!(answer.ends_with("To: anna@example.com\n\u{e9}"), "{answer}");
+        let words: String = answer
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok()?["words"].as_str().map(str::to_string))
+            .collect();
+        assert_eq!(words, "To: anna@example.com\n\u{e9}");
 
         let seen = seen.join().unwrap();
-        assert!(seen.contains("Say \\\"hi\\\" to [EMAIL_001]"), "{seen}");
+        assert!(seen.contains("[EMAIL_001]"), "{seen}");
         assert!(!seen.contains("anna@example.com"));
-        let _ = std::fs::remove_file(&socket);
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
     fn refuses_to_serve_the_network() {
-        assert!(serve("0.0.0.0:7799", Path::new("/nonexistent")).is_err());
-        assert!(serve("localhost", Path::new("/nonexistent")).is_err());
+        let nowhere = Path::new("/nonexistent");
+        assert!(serve("0.0.0.0:7799", nowhere, nowhere, nowhere).is_err());
+        assert!(serve("localhost", nowhere, nowhere, nowhere).is_err());
     }
 }

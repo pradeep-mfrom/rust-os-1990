@@ -1,9 +1,11 @@
 // A plain window for the assistant's chat page. Links and other sites are not
 // followed, and nothing is saved.
+import GLib from "gi://GLib";
 import Gtk from "gi://Gtk?version=4.0";
 import WebKit from "gi://WebKit?version=6.0";
 
-const address = ARGV[0];
+const [address, keyFile] = ARGV;
+const key = new TextDecoder().decode(GLib.file_get_contents(keyFile)[1]);
 const app = new Gtk.Application({ application_id: "org.a1990.Assistant" });
 
 app.connect("activate", () => {
@@ -18,7 +20,7 @@ app.connect("activate", () => {
     decision.ignore();
     return true;
   });
-  view.load_uri(address);
+  view.load_uri(`${address}#${key}`);
   new Gtk.ApplicationWindow({
     application: app,
     title: "Assistant",

@@ -1,38 +1,34 @@
-//! aid-browser — Safe IPC contract for `moli` (Rust structure-first headless browser).
+//! aid-browser — Reads web pages for the assistant through `moli`, a headless
+//! browser written in Rust.
 //!
 //! Security invariants:
-//! - Runs `moli` inside a separate ephemeral `kiri` container with a `tmpfs` profile.
-//! - NEVER shares cookies, history, or sessions with the human `LibreWolf` browser.
-//! - Allows only `https://` and `http://` public URLs (rejects `file://`, `javascript:`,
-//!   and loopback/private LAN addresses by default to prevent SSRF).
-//! - Output Markdown is untrusted external input.
+//! - `moli` runs as a system service of its own (config/nixos/web-reader.nix): a
+//!   throwaway user, a throwaway profile, no access to home folders, and no route
+//!   to this computer or the home network. It shares nothing with Firefox.
+//! - This crate only hands an address over a Unix socket and reads text back.
+//! - The text is untrusted.
 
-#[derive(Debug, Clone)]
-pub struct MoliConfig {
-    pub profile_tmpfs: String,
-    pub share_human_cookies: bool,
-    pub container_runtime: &'static str,
-    pub allow_private_lan: bool,
-}
+use std::io::{self, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::time::Duration;
 
-impl Default for MoliConfig {
-    fn default() -> Self {
-        Self {
-            profile_tmpfs: "/tmp/moli-ephemeral".to_string(),
-            share_human_cookies: false,
-            container_runtime: "kiri",
-            allow_private_lan: false,
-        }
+/// Far more than the model can read at once.
+const MAX_PAGE: u64 = 400_000;
+
+/// Fetches a public page as Markdown.
+pub fn fetch(socket: &Path, url: &str) -> io::Result<String> {
+    validate_url(url, false).map_err(io::Error::other)?;
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(Duration::from_secs(90)))?;
+    writeln!(stream, "{}", url.trim())?;
+    let mut page = Vec::new();
+    stream.take(MAX_PAGE).read_to_end(&mut page)?;
+    let page = String::from_utf8_lossy(&page).trim().to_string();
+    if page.is_empty() {
+        return Err(io::Error::other("The page could not be opened."));
     }
-}
-
-impl MoliConfig {
-    pub fn validate(&self) -> Result<(), &'static str> {
-        if self.share_human_cookies {
-            return Err("moli must never share cookies/sessions with LibreWolf");
-        }
-        Ok(())
-    }
+    Ok(page)
 }
 
 pub fn validate_url(url: &str, allow_private_lan: bool) -> Result<(), &'static str> {
@@ -45,7 +41,13 @@ pub fn validate_url(url: &str, allow_private_lan: bool) -> Result<(), &'static s
     } else {
         return Err("rejected: only http:// and https:// URLs are allowed");
     };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("rejected: an address has no spaces");
+    }
+    let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
+    if host.contains('@') || host.starts_with('[') {
+        return Err("rejected: name the site by its host name");
+    }
     let host = host.split(':').next().unwrap_or("");
     if host.is_empty() {
         return Err("rejected: empty host");
@@ -64,8 +66,6 @@ fn is_private_host(host: &str) -> bool {
         || host.starts_with("192.168.")
         || host.starts_with("169.254.")
         || host.ends_with(".local")
-        || host == "::1"
-        || host.starts_with("[::1]")
         || is_172_private(host)
 }
 
@@ -85,14 +85,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn refuses_shared_cookies_with_human_browser() {
-        let mut cfg = MoliConfig::default();
-        assert!(cfg.validate().is_ok());
-        cfg.share_human_cookies = true;
-        assert!(cfg.validate().is_err());
-    }
-
-    #[test]
     fn blocks_dangerous_schemes_and_ssrf_targets() {
         assert!(validate_url("https://example.com/docs", false).is_ok());
         assert!(validate_url("file:///etc/passwd", false).is_err());
@@ -101,5 +93,8 @@ mod tests {
         assert!(validate_url("http://192.168.1.10/admin", false).is_err());
         assert!(validate_url("http://172.16.0.5/", false).is_err());
         assert!(validate_url("http://service.kiri.local/", false).is_err());
+        assert!(validate_url("http://[::1]/", false).is_err());
+        assert!(validate_url("https://example.com@127.0.0.1/", false).is_err());
+        assert!(validate_url("https://example.com/\nfile:///etc/passwd", false).is_err());
     }
 }
