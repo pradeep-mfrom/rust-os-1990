@@ -1,0 +1,32 @@
+[package]
+name = "a1990-control-center"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[workspace] # apart from our other programs, which need no desktop libraries
+
+[dependencies]
+# Cargo.lock holds the revision that COSMIC's own applets use, so all look alike.
+libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = [
+    "applet",
+    "dbus-config",
+    "multi-window",
+    "tokio",
+    "wayland",
+    "winit",
+] }
+tokio = { version = "1.49", features = ["macros", "process", "time"] }
+zbus = { version = "6.2", default-features = false, features = ["tokio"] }
+
+[profile.release]
+panic = "abort"
+lto = "thin"
+
+# As in COSMIC's applets, so that one copy of these is used.
+[patch."https://github.com/smithay/client-toolkit.git"]
+sctk = { package = "smithay-client-toolkit", version = "0.20.0" }
+
+[patch."https://github.com/pop-os/cosmic-protocols"]
+cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols//", rev = "c0cff4d" }
+cosmic-client-toolkit = { git = "https://github.com/pop-os/cosmic-protocols//", rev = "c0cff4d" }

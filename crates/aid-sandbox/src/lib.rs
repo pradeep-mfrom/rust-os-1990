@@ -72,6 +72,7 @@ mod linux {
     const CLONE_NEWNS: i32 = 0x0002_0000;
     const CLONE_NEWUTS: i32 = 0x0400_0000;
     const CLONE_NEWIPC: i32 = 0x0800_0000;
+    const CLONE_NEWUSER: i32 = 0x1000_0000;
     const CLONE_NEWPID: i32 = 0x2000_0000;
     const CLONE_NEWNET: i32 = 0x4000_0000;
     const PR_SET_NO_NEW_PRIVS: i32 = 38;
@@ -198,9 +199,10 @@ mod linux {
 
     extern "C" {
         fn unshare(flags: i32) -> i32;
+        fn geteuid() -> u32;
         fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32;
         fn syscall(num: i64, ...) -> i64;
-        fn open(pathname: *const i8, flags: i32) -> i32;
+        fn open(pathname: *const i8, flags: i32, ...) -> i32;
         fn close(fd: i32) -> i32;
     }
 
@@ -234,9 +236,14 @@ mod linux {
     pub fn apply(policy: &SandboxPolicy) -> Result<(), &'static str> {
         policy.validate()?;
 
-        let flags = CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWPID | CLONE_NEWNET;
+        let mut flags = CLONE_NEWNS | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWPID | CLONE_NEWNET;
         // SAFETY: `unshare` and `prctl` are invoked directly with constant flags.
         unsafe {
+            // Without admin rights, a user namespace is what allows the others. No
+            // ids are mapped into it, so it grants nothing outside the sandbox.
+            if geteuid() != 0 {
+                flags |= CLONE_NEWUSER;
+            }
             if unshare(flags) != 0 {
                 return Err("unshare(namespaces) failed");
             }
@@ -289,6 +296,13 @@ mod linux {
             fn fork() -> i32;
             fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
             fn _exit(status: i32) -> !;
+        }
+
+        // Without these files the checks below would prove nothing.
+        for needed in ["/tmp/forbidden-secret.txt", "/models/allowed.txt"] {
+            if std::fs::read_to_string(needed).is_err() {
+                return Err("create readable /tmp/forbidden-secret.txt and /models/allowed.txt first");
+            }
         }
 
         let policy = SandboxPolicy::ai_worker_default();

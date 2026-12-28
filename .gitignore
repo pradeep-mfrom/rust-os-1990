@@ -11,4 +11,3 @@ vmlinuz
 *.sock
 *.age
 *.tsv
-hardware-configuration.nix

@@ -1,0 +1,278 @@
+diff --git a/src/backend/render/mod.rs b/src/backend/render/mod.rs
+index 9ad6158..c3e0d77 100644
+--- a/src/backend/render/mod.rs
++++ b/src/backend/render/mod.rs
+@@ -32,7 +32,7 @@ use crate::{
+         element::CosmicMappedKey,
+         focus::{FocusTarget, Stage, render_input_order, target::WindowGroup},
+         grabs::{SeatMenuGrabState, SeatMoveGrabState},
+-        layout::tiling::ANIMATION_DURATION,
++        ANIMATION_DURATION,
+         zoom::ZoomState,
+     },
+     utils::{prelude::*, quirks::workspace_overview_is_open},
+diff --git a/src/shell/focus/order.rs b/src/shell/focus/order.rs
+index 937fa31..acf8260 100644
+--- a/src/shell/focus/order.rs
++++ b/src/shell/focus/order.rs
+@@ -15,7 +15,7 @@ use crate::{
+     shell::{
+         SeatExt, Shell, Workspace, WorkspaceDelta,
+         focus::target::KeyboardFocusTarget,
+-        layout::{floating::FloatingLayout, tiling::ANIMATION_DURATION},
++        ANIMATION_DURATION, layout::floating::FloatingLayout,
+     },
+     utils::{
+         geometry::*,
+diff --git a/src/shell/layout/floating/mod.rs b/src/shell/layout/floating/mod.rs
+index da54445..ac58db5 100644
+--- a/src/shell/layout/floating/mod.rs
++++ b/src/shell/layout/floating/mod.rs
+@@ -10,7 +10,7 @@ use cosmic_comp_config::AppearanceConfig;
+ use cosmic_settings_config::shortcuts::action::ResizeDirection;
+ use keyframe::{
+     ease,
+-    functions::{EaseInOutCubic, EaseOutCubic},
++    functions::{EaseOutCubic, EaseOutQuint},
+ };
+ use smallvec::SmallVec;
+ use smithay::{
+@@ -28,6 +28,7 @@ use smithay::{
+     wayland::seat::WaylandFocus,
+ };
+ 
++use super::tiling::pop_in;
+ use crate::{
+     backend::render::{IndicatorShader, Key, Usage, element::AsGlowRenderer},
+     shell::{
+@@ -52,7 +53,9 @@ use crate::{
+ mod grabs;
+ pub use self::grabs::*;
+ 
+-pub const ANIMATION_DURATION: Duration = Duration::from_millis(200);
++pub const ANIMATION_DURATION: Duration = Duration::from_millis(303);
++const OPEN_ANIMATION_DURATION: Duration = Duration::from_millis(328);
++const OPEN_FADE_DURATION: Duration = Duration::from_millis(138);
+ pub const MINIMIZE_ANIMATION_DURATION: Duration = Duration::from_millis(320);
+ const SHAKE_ANIMATION_DURATION: Duration = Duration::from_millis(320);
+ const SHAKE_AMPLITUDE: f32 = 10.0;
+@@ -71,6 +74,10 @@ pub struct FloatingLayout {
+ 
+ #[derive(Debug)]
+ enum Animation {
++    Open {
++        start: Instant,
++        previous_geometry: Rectangle<i32, Local>,
++    },
+     Tiled {
+         start: Instant,
+         previous_geometry: Rectangle<i32, Local>,
+@@ -94,6 +101,7 @@ enum Animation {
+ impl Animation {
+     fn start(&self) -> &Instant {
+         match self {
++            Animation::Open { start, .. } => start,
+             Animation::Tiled { start, .. } => start,
+             Animation::Minimize { start, .. } => start,
+             Animation::Unminimize { start, .. } => start,
+@@ -103,6 +111,9 @@ impl Animation {
+ 
+     fn alpha(&self) -> f32 {
+         match self {
++            Animation::Open { start, .. } => (Instant::now().duration_since(*start).as_secs_f32()
++                / OPEN_FADE_DURATION.as_secs_f32())
++            .min(1.0),
+             Animation::Tiled { .. } | Animation::Shake { .. } => 1.0,
+             Animation::Minimize { start, .. } => {
+                 let percentage = Instant::now()
+@@ -125,6 +136,9 @@ impl Animation {
+ 
+     fn previous_geometry(&self) -> &Rectangle<i32, Local> {
+         match self {
++            Animation::Open {
++                previous_geometry, ..
++            } => previous_geometry,
+             Animation::Tiled {
+                 previous_geometry, ..
+             } => previous_geometry,
+@@ -167,6 +181,7 @@ impl Animation {
+             | Animation::Unminimize {
+                 target_geometry, ..
+             } => (MINIMIZE_ANIMATION_DURATION, *target_geometry),
++            Animation::Open { .. } => (OPEN_ANIMATION_DURATION, current_geometry),
+             Animation::Tiled { .. } => {
+                 let target_geometry = if let Some(target_rect) =
+                     tiled_state.map(|state| state.relative_geometry(output_geometry, gaps))
+@@ -185,7 +200,7 @@ impl Animation {
+             now.duration_since(start).min(duration).as_secs_f64() / duration.as_secs_f64();
+ 
+         ease(
+-            EaseInOutCubic,
++            EaseOutQuint,
+             EaseRectangle(previous_rect),
+             EaseRectangle(target_rect),
+             progress,
+@@ -409,7 +424,8 @@ impl FloatingLayout {
+                     } => {
+                         *target_geometry = geometry;
+                     }
+-                    Animation::Minimize { .. }
++                    Animation::Open { .. }
++                    | Animation::Minimize { .. }
+                     | Animation::Tiled { .. }
+                     | Animation::Shake { .. } => {}
+                 }
+@@ -514,6 +530,7 @@ impl FloatingLayout {
+             win_geo.size.h = std::cmp::min(win_geo.size.h, output_geometry.size.h);
+         }
+ 
++        let is_new = position.is_none();
+         let position = position
+             .or_else(|| last_geometry.map(|g| g.loc))
+             .or_else(|| {
+@@ -662,6 +679,14 @@ impl FloatingLayout {
+                     previous_geometry,
+                 },
+             );
++        } else if is_new {
++            self.animations.insert(
++                mapped.clone(),
++                Animation::Open {
++                    start: Instant::now(),
++                    previous_geometry: pop_in(Rectangle::new(position, win_geo.size), 0.0),
++                },
++            );
+         }
+         self.space.map_element(mapped, position.as_logical(), false);
+         self.space.refresh();
+@@ -1462,6 +1487,7 @@ impl FloatingLayout {
+         let was_empty = self.animations.is_empty();
+         self.animations.retain(|_, anim| {
+             let duration = match anim {
++                Animation::Open { .. } => OPEN_ANIMATION_DURATION,
+                 Animation::Tiled { .. } => ANIMATION_DURATION,
+                 Animation::Shake { .. } => SHAKE_ANIMATION_DURATION,
+                 _ => MINIMIZE_ANIMATION_DURATION,
+diff --git a/src/shell/layout/tiling/mod.rs b/src/shell/layout/tiling/mod.rs
+index 12f7e40..8482d9e 100644
+--- a/src/shell/layout/tiling/mod.rs
++++ b/src/shell/layout/tiling/mod.rs
+@@ -42,7 +42,7 @@ use cosmic_settings_config::shortcuts::action::{FocusDirection, ResizeDirection}
+ use id_tree::{InsertBehavior, MoveBehavior, Node, NodeId, NodeIdError, RemoveBehavior, Tree};
+ use keyframe::{
+     ease,
+-    functions::{EaseInOutCubic, Linear},
++    functions::{EaseOutQuint, Linear},
+ };
+ use smallvec::SmallVec;
+ use smithay::{
+@@ -79,7 +79,9 @@ mod grabs;
+ pub use self::blocker::*;
+ pub use self::grabs::*;
+ 
+-pub const ANIMATION_DURATION: Duration = Duration::from_millis(200);
++pub const ANIMATION_DURATION: Duration = Duration::from_millis(303);
++/// How small a new window starts.
++const POP_IN_SCALE: f64 = 0.87;
+ pub const MINIMIZE_ANIMATION_DURATION: Duration = Duration::from_millis(320);
+ pub const MOUSE_ANIMATION_DELAY: Duration = Duration::from_millis(150);
+ pub const INITIAL_MOUSE_ANIMATION_DELAY: Duration = Duration::from_millis(500);
+@@ -2356,10 +2358,10 @@ impl TilingLayout {
+         let mut ready_trees = 0;
+         for (_, _, blocker) in self.queue.trees.iter().skip(1) {
+             if let Some(blocker) = blocker.as_ref() {
+-                if blocker.is_processed() {
+-                    ready_trees += 1;
+-                }
+                 if blocker.is_ready() {
++                    // Waiting for every window to redraw would show the first ones at
++                    // their new size before they start to move.
++                    ready_trees += 1;
+                     clients.extend(blocker.clients());
+                     continue;
+                 }
+@@ -3946,7 +3948,7 @@ impl TilingLayout {
+                 let percentage = since / total;
+                 debug_assert!(!percentage.is_nan());
+                 debug_assert!(!percentage.is_infinite());
+-                ease(EaseInOutCubic, 0.0, 1.0, percentage)
++                ease(EaseOutQuint, 0.0, 1.0, percentage)
+             }
+         } else {
+             1.0
+@@ -4105,7 +4107,7 @@ impl TilingLayout {
+         let percentage = if let Some(animation_start) = self.queue.animation_start {
+             let percentage = Instant::now().duration_since(animation_start).as_millis() as f32
+                 / duration.as_millis() as f32;
+-            ease(EaseInOutCubic, 0.0, 1.0, percentage)
++            ease(EaseOutQuint, 0.0, 1.0, percentage)
+         } else {
+             1.0
+         };
+@@ -5061,7 +5063,7 @@ fn render_old_tree(
+                 if let Some(minimize_geo) = minimize_geo {
+                     scaled_geo = Some(
+                         ease(
+-                            EaseInOutCubic,
++                            Linear,
+                             EaseRectangle(*original_geo),
+                             EaseRectangle(*minimize_geo),
+                             percentage,
+@@ -5745,7 +5747,7 @@ fn render_new_tree(
+                 (
+                     if was_minimized {
+                         ease(
+-                            EaseInOutCubic,
++                            Linear,
+                             EaseRectangle(old_geo),
+                             EaseRectangle(new_geo),
+                             percentage,
+@@ -5763,6 +5765,13 @@ fn render_new_tree(
+                     alpha,
+                     old_geo != new_geo,
+                 )
++            } else if reference_tree.is_some()
++                && scaled_geo.is_none()
++                && swap_desc.is_none()
++                && data.is_mapped(None)
++            {
++                // a new window grows into its place
++                (pop_in(new_geo, percentage as f64), percentage, true)
+             } else {
+                 (new_geo, percentage, false)
+             };
+@@ -5776,6 +5785,21 @@ fn render_new_tree(
+         });
+ }
+ 
++/// The rectangle of a window that is opening, `progress` going from 0 to 1.
++pub fn pop_in<C>(geo: Rectangle<i32, C>, progress: f64) -> Rectangle<i32, C> {
++    let scale = POP_IN_SCALE + (1.0 - POP_IN_SCALE) * progress;
++    let size: Size<i32, C> = (
++        ((geo.size.w as f64 * scale).round() as i32).max(1),
++        ((geo.size.h as f64 * scale).round() as i32).max(1),
++    )
++        .into();
++    let loc = (
++        geo.loc.x + (geo.size.w - size.w) / 2,
++        geo.loc.y + (geo.size.h - size.h) / 2,
++    );
++    Rectangle::new(loc.into(), size)
++}
++
+ fn scale_to_center<C>(
+     old_geo: &Rectangle<i32, C>,
+     new_geo: &Rectangle<i32, C>,
+diff --git a/src/shell/mod.rs b/src/shell/mod.rs
+index be53df4..b3d9f01 100644
+--- a/src/shell/mod.rs
++++ b/src/shell/mod.rs
+@@ -125,7 +125,7 @@ use self::{
+     },
+ };
+ 
+-const ANIMATION_DURATION: Duration = Duration::from_millis(200);
++pub const ANIMATION_DURATION: Duration = Duration::from_millis(200);
+ const GESTURE_MAX_LENGTH: f64 = 150.0;
+ const GESTURE_POSITION_THRESHOLD: f64 = 0.5;
+ const GESTURE_VELOCITY_THRESHOLD: f64 = 0.02;

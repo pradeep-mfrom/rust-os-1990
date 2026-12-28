@@ -1,4 +1,5 @@
 #!/usr/sbin/nft -f
+# For non-NixOS systems only. On NixOS the same rule lives in config/nixos/ai-runtime.nix.
 # Default-deny outbound egress firewall for the `aid` local AI system user.
 #
 # Invariants (spec.md §4):

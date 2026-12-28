@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="tile" x2="0" y2="1">
+<stop stop-color="#FBF6E6"/>
+<stop offset="1" stop-color="#E1DAC2"/>
+</linearGradient>
+</defs>
+<rect x="5" y="5" width="54" height="54" rx="16" fill="url(#tile)"/>
+<rect x="5.6" y="5.6" width="52.8" height="52.800" rx="15.400" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="1.200"/>
+<path d="M5 21A16 16 0 0 1 21 5h22a16 16 0 0 1 16 16v1H5z" fill="#D97B2B"/>
+<circle cx="27.5" cy="31" r="2.6" fill="#2F6B48"/>
+<circle cx="36.5" cy="31" r="2.6" fill="#2F6B48"/>
+<circle cx="45.5" cy="31" r="2.6" fill="#2F6B48"/>
+<circle cx="18.5" cy="39" r="2.6" fill="#2F6B48"/>
+<circle cx="27.5" cy="39" r="2.6" fill="#2F6B48"/>
+<circle cx="36.5" cy="39" r="2.6" fill="#D97B2B"/>
+<circle cx="45.5" cy="39" r="2.6" fill="#2F6B48"/>
+<circle cx="18.5" cy="47" r="2.6" fill="#2F6B48"/>
+<circle cx="27.5" cy="47" r="2.6" fill="#2F6B48"/>
+<circle cx="36.5" cy="47" r="2.6" fill="#2F6B48"/>
+</svg>

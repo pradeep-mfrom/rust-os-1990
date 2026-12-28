@@ -1,0 +1,10 @@
+[package]
+name = "aid-names"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustguard = { path = "../rustguard" }
+# Uses the system's ONNX Runtime, named by ORT_DYLIB_PATH.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic", "api-24"] }

@@ -1,0 +1,45 @@
+# Once a week, and after every change to main: take the newest packages, test the
+# desktop with them, and only then move the `updates` branch, which is what the
+# Mac follows. If a test fails, the Mac simply stays on the last good version.
+name: Weekly update
+
+on:
+  schedule:
+    - cron: "17 3 * * 6"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+
+jobs:
+  update:
+    name: Test and publish the newest packages
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+      - name: Take the newest packages
+        run: nix flake update nixpkgs --flake ./config/nixos
+      - name: Test the desktop
+        env:
+          XDG_RUNTIME_DIR: ${{ runner.temp }}
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo chmod 666 /dev/kvm
+          nix eval --raw ./config/nixos#nixosConfigurations.a1990.config.system.build.toplevel.drvPath
+          nix build ./config/nixos#checks.x86_64-linux.desktop.driver --out-link driver
+          mkdir screenshots
+          ./driver/bin/nixos-test-driver --output_directory screenshots
+      - name: Publish
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --all --allow-empty --message "Tested packages of $(date +%F)"
+          git push --force origin HEAD:refs/heads/updates

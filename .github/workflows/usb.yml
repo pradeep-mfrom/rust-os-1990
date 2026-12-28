@@ -1,0 +1,100 @@
+name: USB image
+
+on:
+  push:
+    branches: [main]
+    paths: ["config/nixos/**", "crates/**", ".github/workflows/usb.yml"]
+  pull_request:
+    paths: ["config/nixos/**", "crates/**", ".github/workflows/usb.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel: compiling the kernel takes hours, and a finished one is kept.
+concurrency:
+  group: usb-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  kernel:
+    name: Apple kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      path: ${{ steps.kernel.outputs.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+      - name: Identify the kernel
+        id: kernel
+        run: echo "path=$(basename "$(nix eval --raw ./config/nixos#kernel)")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: kernel-cache
+          key: ${{ steps.kernel.outputs.path }}
+      - name: Compile
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          nix build ./config/nixos#kernel --out-link kernel --cores 4
+          nix copy --to "file://$PWD/kernel-cache?compression=zstd" ./kernel
+          du -sh kernel-cache
+
+  image:
+    name: USB image installs and starts
+    needs: kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/share/swift /usr/local/share/boost
+          df -h /
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: kernel-cache
+          key: ${{ needs.kernel.outputs.path }}
+          fail-on-cache-miss: true
+      - name: Take over the compiled kernel
+        run: |
+          sudo "$(command -v nix)" copy --no-check-sigs --from "file://$PWD/kernel-cache" "/nix/store/${{ needs.kernel.outputs.path }}"
+          rm -rf kernel-cache
+      # The Desktop workflow keeps the compiled parts. Without it, the
+      # image build compiles its own.
+      - name: Identify our compiled parts
+        id: compiled
+        run: echo "path=$(basename "$(nix eval --raw ./config/nixos#compiled)")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: compiled-cache
+        with:
+          path: compiled-cache
+          key: compiled-${{ steps.compiled.outputs.path }}
+      - name: Take over the compiled parts
+        if: steps.compiled-cache.outputs.cache-hit == 'true'
+        run: |
+          sudo "$(command -v nix)" copy --no-check-sigs --from "file://$PWD/compiled-cache" "/nix/store/${{ steps.compiled.outputs.path }}"
+          rm -rf compiled-cache
+      - name: Build the image
+        run: |
+          nix build ./config/nixos#usb --out-link image
+          ls -lh image/iso/
+      - name: Install from it in a virtual machine
+        env:
+          UPDATE_FLAKE: github:${{ github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}?dir=config/nixos#a1990
+        run: |
+          sudo chmod 666 /dev/kvm
+          nix run ./config/nixos#usb-test -- image/iso/*.iso screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: image/iso/a1990-linux.iso
+          archive: false
+          retention-days: 30

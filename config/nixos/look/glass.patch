@@ -1,0 +1,124 @@
+diff --git a/src/backend/render/mod.rs b/src/backend/render/mod.rs
+index c3e0d77..0eeb3d7 100644
+--- a/src/backend/render/mod.rs
++++ b/src/backend/render/mod.rs
+@@ -743,6 +743,10 @@ where
+     }
+     let theme = shell_ref.theme().clone();
+     let blur_strength = (theme.cosmic().frosted as u8 + 1) as usize;
++    wayland::blur_effect::DARK_GLASS.store(
++        theme.cosmic().is_dark,
++        std::sync::atomic::Ordering::Relaxed,
++    );
+     let scale = output.current_scale().fractional_scale();
+     // we don't want to hold a shell lock across `cursor_elements`,
+     // that is prone to deadlock with the main-thread on some grabs.
+diff --git a/src/backend/render/shaders/clipped_surface.frag b/src/backend/render/shaders/clipped_surface.frag
+index d99d1a5..dd2e6e6 100644
+--- a/src/backend/render/shaders/clipped_surface.frag
++++ b/src/backend/render/shaders/clipped_surface.frag
+@@ -25,6 +25,7 @@ uniform float tint;
+ uniform vec2 geo_size;
+ uniform vec4 corner_radius;
+ uniform mat3 input_to_geo;
++// How much noise the glass has; negative in light mode, 0 where there is no glass.
+ uniform float noise;
+ 
+ float rounding_alpha(vec2 coords, vec2 size) {
+@@ -52,6 +53,16 @@ float rounding_alpha(vec2 coords, vec2 size) {
+     return 1.0 - smoothstep(radius - half_px, radius + half_px, dist);
+ }
+ 
++// How far a point is inside the rounded edge.
++float edge_distance(vec2 coords, vec2 size) {
++    vec2 p = coords - size * 0.5;
++    float radius = p.y < 0.0
++        ? (p.x < 0.0 ? corner_radius.x : corner_radius.y)
++        : (p.x < 0.0 ? corner_radius.w : corner_radius.z);
++    vec2 q = abs(p) - size * 0.5 + radius;
++    return radius - min(max(q.x, q.y), 0.0) - length(max(q, 0.0));
++}
++
+ float hash(vec2 p) {
+     vec3 p3 = fract(vec3(p.xyx) * 727.727);
+     p3 += dot(p3, p3.xyz + 33.33);
+@@ -84,12 +95,23 @@ void main() {
+         discard;
+     }
+ 
+-    if (noise > 0.0) {
++    if (noise != 0.0) {
++        // What shines through gets richer colours, and stays dark enough behind
++        // light text, or light enough behind dark text.
++        float light = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722)) / color.a;
++        float kept = noise > 0.0 ? mix(light, 0.25, 0.3) : mix(light, 0.9, 0.4);
++        color.rgb = clamp(kept * color.a + (color.rgb - light * color.a) * 1.5, 0.0, color.a);
++
++        // A thin edge that catches the light from above.
++        vec2 coords = coords_geo.xy * geo_size;
++        float edge = 1.0 - smoothstep(0.5, 1.5, edge_distance(coords, geo_size));
++        color.rgb = mix(color.rgb, vec3(color.a), edge * mix(0.45, 0.15, coords.y / geo_size.y));
++
+         // Add noise fx
+         // This can be used to achieve a glass look
+         float noiseHash = hash(v_coords);
+         float noiseAmount = (mod(noiseHash, 1.0) - 0.5);
+-        color.rgb += noiseAmount * noise;
++        color.rgb += noiseAmount * abs(noise);
+     }
+ 
+     // Apply final alpha and tint.
+diff --git a/src/backend/render/wayland/blur_effect.rs b/src/backend/render/wayland/blur_effect.rs
+index b8a7935..d593a6b 100644
+--- a/src/backend/render/wayland/blur_effect.rs
++++ b/src/backend/render/wayland/blur_effect.rs
+@@ -1,6 +1,9 @@
+ use std::{
+     borrow::{Borrow, BorrowMut},
+-    sync::{LazyLock, Mutex},
++    sync::{
++        LazyLock, Mutex,
++        atomic::{AtomicBool, Ordering},
++    },
+ };
+ 
+ use glam::{Affine2, Mat3, Vec2};
+@@ -35,6 +38,8 @@ pub static BLUR_DOWNSAMPLE_SHADER: &str = include_str!("../shaders/blur_downsamp
+ pub static BLUR_UPSAMPLE_SHADER: &str = include_str!("../shaders/blur_upsample.frag");
+ 
+ const NOISE: f32 = 0.03;
++/// Whether the glass is behind light text. Set from the theme for every frame.
++pub static DARK_GLASS: AtomicBool = AtomicBool::new(true);
+ const MAX_STEPS: usize = 15;
+ 
+ #[derive(Debug, Clone, Copy, PartialEq)]
+@@ -260,7 +265,14 @@ impl BlurElement {
+                     transpose: false,
+                 },
+             ),
+-            Uniform::new("noise", UniformValue::_1f(NOISE)),
++            Uniform::new(
++                "noise",
++                UniformValue::_1f(if DARK_GLASS.load(Ordering::Relaxed) {
++                    NOISE
++                } else {
++                    -NOISE
++                }),
++            ),
+         ];
+ 
+         let geometry = extended_geo.to_logical(output_scale);
+diff --git a/src/theme.rs b/src/theme.rs
+index 813a396..24768d2 100644
+--- a/src/theme.rs
++++ b/src/theme.rs
+@@ -35,7 +35,8 @@ pub fn watch_theme(handle: LoopHandle<'_, State>) -> Result<(), cosmic_config::E
+         let icon_theme_changed =
+             state.common.theme.cosmic().icon_theme != new_theme.cosmic().icon_theme;
+ 
+-        if theme.theme_type != new_theme.theme_type {
++        // Upstream compares with the theme at sign-in, and so ignores the way back to it.
++        if state.common.theme.theme_type != new_theme.theme_type {
+             state.common.theme = new_theme;
+             let theme = state.common.theme.clone();
+             let mut workspace_guard = state.common.workspace_state.update();

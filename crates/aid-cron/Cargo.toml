@@ -5,4 +5,4 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-# Zero external dependencies: allowlisted job templates, pending queue, systemd --user unit writer.
+rusqlite = { version = "0.44", features = ["bundled"] }

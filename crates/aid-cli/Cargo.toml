@@ -9,14 +9,14 @@ name = "aid"
 path = "src/main.rs"
 
 [dependencies]
+aid-guard = { path = "../aid-guard" }
 rustguard = { path = "../rustguard" }
 aid-core = { path = "../aid-core" }
 aid-sandbox = { path = "../aid-sandbox" }
 aid-mail = { path = "../aid-mail" }
 aid-cron = { path = "../aid-cron" }
-aid-ocr = { path = "../aid-ocr" }
 aid-voice = { path = "../aid-voice" }
 aid-ui = { path = "../aid-ui" }
-aid-browser = { path = "../aid-browser" }
-aid-index = { path = "../aid-index" }
 aid-llm = { path = "../aid-llm" }
+aid-chat = { path = "../aid-chat" }
+aid-models = { path = "../aid-models" }

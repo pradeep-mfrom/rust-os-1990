@@ -1,88 +1,99 @@
-# Post-install model manifest for MacBook Pro A1990 (16 GB RAM, 4 GB Radeon, i7 AVX2)
-# Heavy weights are NEVER baked into the OS ISO.
-# Fetch once after install via: aid models fetch --profile lean|full
-# Replace placeholder URLs and sha256 values with pinned release hashes before production use.
-
-[storage]
-models_dir = "/models"
-read_only_in_sandbox = true
-
-[[models]]
-name = "qwen-tool-3b-q4_k_m"
-profile = "lean"
-role = "llm_hot"
-runtime = "llama.cpp-vulkan"
-target = "radeon-4gb"
-est_size_mb = 2300
-url = "TBD"
-sha256 = "TBD"
+# Every model file the system can download, each pinned to one exact revision and
+# refused if its contents differ. None of them is part of the installer.
+#
+#   aid models fetch --profile lean   what the assistant needs (about 3.2 GB)
+#   aid models fetch --profile full   adds a larger, slower language model (5.7 GB)
+#
+# `file` is the name under /models. An archive becomes a folder of that name.
 
 [[models]]
-name = "ocria-nano-1-onnx"
+name = "Assistant"
+role = "chat"
 profile = "lean"
-role = "ocr"
-runtime = "onnx-cpu"
-target = "i7-avx2"
-est_size_mb = 35
-url = "TBD"
-sha256 = "TBD"
+file = "Qwen3.5-4B-Q4_K_M.gguf"
+url = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/720bb031aae5488eae5d6a78768e6d826662b2ae/Qwen3.5-4B-Q4_K_M.gguf"
+sha256 = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+size = 2740937888
+license = "Apache-2.0"
 
 [[models]]
-name = "silero-vad-onnx"
+name = "Search by meaning"
+role = "embedder"
 profile = "lean"
+file = "multilingual-e5-small-q8_0.gguf"
+url = "https://huggingface.co/TwinSunsLLC/multilingual-e5-small-gguf/resolve/b6cac9615d4ecce28d7f22539b7322d695fc2886/multilingual-e5-small-q8_0.gguf"
+sha256 = "e011debc1208e31bf7b6aebee2d9fc8bd2ca11694a77ed66ac9d0c9d0a877c93"
+size = 132439008
+license = "MIT"
+
+[[models]]
+name = "Name finder for the privacy filter"
+role = "names"
+profile = "lean"
+file = "distilbert-ner-int8.onnx"
+url = "https://huggingface.co/onnx-community/distilbert-NER-ONNX/resolve/3a19fe9404a4469d91aa3d551558a97f68872f67/onnx/model_int8.onnx"
+sha256 = "9419a876387ff2bbe5f21ab7429c7bef93eac86c50353390d4d8fca6e4a210d8"
+size = 65772734
+license = "Apache-2.0"
+
+[[models]]
+name = "Word list of the name finder"
+role = "names-words"
+profile = "lean"
+file = "distilbert-ner-vocab.txt"
+url = "https://huggingface.co/onnx-community/distilbert-NER-ONNX/resolve/3a19fe9404a4469d91aa3d551558a97f68872f67/vocab.txt"
+sha256 = "eeaa9875b23b04b4c54ef759d03db9d1ba1554838f8fb26c5d96fa551df93d02"
+size = 213450
+license = "Apache-2.0"
+
+[[models]]
+name = "Speech to text"
+role = "listen"
+profile = "lean"
+file = "ggml-base.en-q5_1.bin"
+url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en-q5_1.bin"
+sha256 = "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f"
+size = 59721011
+license = "MIT"
+
+[[models]]
+name = "Speech or silence"
 role = "vad"
-runtime = "onnx-cpu"
-target = "i7-avx2"
-est_size_mb = 2
-url = "TBD"
-sha256 = "TBD"
-
-[[models]]
-name = "openwakeword-onnx"
 profile = "lean"
-role = "wakeword"
-runtime = "onnx-cpu"
-target = "i7-avx2"
-est_size_mb = 3
-url = "TBD"
-sha256 = "TBD"
+file = "ggml-silero-v6.2.0.bin"
+url = "https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin"
+sha256 = "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"
+size = 885098
+license = "MIT"
 
 [[models]]
-name = "whisper-base-en"
+name = "Voice"
+role = "speak"
 profile = "lean"
-role = "stt"
-runtime = "whisper.cpp-cpu"
-target = "i7-avx2"
-est_size_mb = 148
-url = "TBD"
-sha256 = "TBD"
+file = "kokoro-int8-en-v0_19"
+archive = true
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2"
+sha256 = "c9f0dd393615805b0bab050c340834d5e684e732aec91c0e860cd30e982c08bd"
+size = 103248205
+license = "Apache-2.0"
 
 [[models]]
-name = "kokoro-82m-int8-onnx"
+name = "Lighter voice for battery"
+role = "speak-battery"
 profile = "lean"
-role = "tts"
-runtime = "onnx-cpu"
-target = "i7-avx2"
-est_size_mb = 120
-url = "TBD"
-sha256 = "TBD"
+file = "vits-piper-en_US-lessac-low-int8"
+archive = true
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-low-int8.tar.bz2"
+sha256 = "af63fbe60d8bdcfccdee61ba057304a11dfc077145da383d4d351ec3c594d5e2"
+size = 21070568
+license = "MIT"
 
 [[models]]
-name = "qwen-heavy-7b-q4_k_m"
+name = "Larger assistant, slower"
+role = "chat-large"
 profile = "full"
-role = "llm_ondemand"
-runtime = "llama.cpp-vulkan-hybrid"
-target = "radeon-4gb+ram"
-est_size_mb = 4800
-url = "TBD"
-sha256 = "TBD"
-
-[[models]]
-name = "qwen-coder-fim-3b-q4_k_m"
-profile = "full"
-role = "llm_coding_fim"
-runtime = "llama.cpp-vulkan"
-target = "radeon-4gb"
-est_size_mb = 2100
-url = "TBD"
-sha256 = "TBD"
+file = "Qwen3.5-9B-Q4_K_M.gguf"
+url = "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf"
+sha256 = "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+size = 5680522464
+license = "Apache-2.0"

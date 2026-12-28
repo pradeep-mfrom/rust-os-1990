@@ -51,7 +51,7 @@ if [ -x /usr/bin/aid ]; then
     echo ""
     /usr/bin/aid guard "Email john@example.com SSN 123-45-6789 key sk-testFAKEKEY0000111122223333"
     echo ""
-    /usr/bin/aid models list /etc/models.toml
+    /usr/bin/aid models list
     echo ""
     echo "model-ok" > /models/allowed.txt
     echo "top-secret-fake" > /tmp/forbidden-secret.txt
@@ -116,7 +116,6 @@ def main():
     ap.add_argument("--busybox", required=True, help="Path to static x86_64 Linux busybox binary")
     ap.add_argument("--aid", required=True, help="Path to static x86_64-musl aid binary")
     ap.add_argument("--modules-dir", default="dist/kernel/modules")
-    ap.add_argument("--models-toml", default="models.toml")
     ap.add_argument("--out", default="dist/kernel/initrd.img")
     args = ap.parse_args()
 
@@ -145,10 +144,6 @@ def main():
 
     with open(args.aid, "rb") as h:
         c.file("/usr/bin/aid", h.read(), 0o755)
-
-    if os.path.isfile(args.models_toml):
-        with open(args.models_toml, "rb") as h:
-            c.file("/etc/models.toml", h.read(), 0o644)
 
     # Copy lab modules (strictly refusing internal-disk drivers)
     mod_count = 0

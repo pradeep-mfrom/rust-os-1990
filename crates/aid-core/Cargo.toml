@@ -8,6 +8,9 @@ license.workspace = true
 rustguard = { path = "../rustguard" }
 aid-mail = { path = "../aid-mail" }
 aid-cron = { path = "../aid-cron" }
+aid-index = { path = "../aid-index" }
 aid-llm = { path = "../aid-llm" }
 aid-ui = { path = "../aid-ui" }
 aid-browser = { path = "../aid-browser" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
