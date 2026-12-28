@@ -13,6 +13,10 @@
 
   virtualisation.podman.enable = true;
 
+  # `docker build` fetches and hands over its layers through this port of kiri's,
+  # which only containers can reach.
+  networking.firewall.interfaces.kiri0.allowedTCPPorts = [ 47391 ];
+
   # A published port answers on this Mac only. Container traffic is forwarded, so
   # it would otherwise go around the firewall and be open to the whole Wi-Fi.
   networking.nftables = {

@@ -31,7 +31,7 @@ in
     environment.systemPackages = [ pkgs.curl ];
   };
 
-  testScript = session.script + ''
+  testScript = { nodes, ... }: session.script + ''
     start_all()
     machine.wait_for_unit("kiri.service")
     machine.wait_for_unit("network-online.target")
@@ -56,8 +56,8 @@ in
         machine.succeed(as_me("cd /etc/compose-test && docker compose up -d 2>&1"), timeout=300)
         machine.wait_until_succeeds("curl -sf http://127.0.0.1:8080 | grep 'made by web'", timeout=60)
         machine.wait_until_succeeds(as_me("cd /etc/compose-test && docker compose logs reader | grep \"made by web\""), timeout=60)
-        neighbour.succeed("ping -c 1 machine")
-        neighbour.fail("curl -sS -m 5 http://machine:8080")
+        neighbour.succeed("ping -c 1 ${nodes.machine.networking.primaryIPAddress}")
+        neighbour.fail("curl -sS -m 5 http://${nodes.machine.networking.primaryIPAddress}:8080")
         machine.succeed(as_me("cd /etc/compose-test && docker compose down 2>&1"))
 
     with skill("Nothing can be shared with the internet"):
