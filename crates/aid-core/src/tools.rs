@@ -4,6 +4,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aid_cron::CronQueue;
@@ -11,6 +12,7 @@ use aid_index::{Changes, IndexPaths, LocalIndex};
 use aid_llm::{Model, ToolCall};
 use aid_mail::account::MailPaths;
 use aid_mail::Maildir;
+use aid_ui::{Action, Desktop, Sight, UiOp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -25,6 +27,8 @@ enum Call {
     MailRead(Read),
     MailCreateDraft(CreateDraft),
     CronPropose(Propose),
+    UiLook(Look),
+    UiAction(Act),
     SearchDocuments(Search),
     WebFetchMd(Fetch),
 }
@@ -60,6 +64,20 @@ struct Propose {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Look {
+    window: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Act {
+    ref_id: String,
+    op: String,
+    text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Search {
     query: String,
 }
@@ -76,6 +94,7 @@ struct Fetch {
 pub enum Card {
     Job { id: i64, text: String, schedule: String },
     Draft { file: String, to: String, subject: String, body: String },
+    Action { id: usize, text: String },
 }
 
 pub struct Outcome {
@@ -92,6 +111,11 @@ pub struct Toolbox {
     pub documents: IndexPaths,
     pub embedder: Model,
     pub web_socket: PathBuf,
+    /// Exists when the person allowed the assistant to look at open apps.
+    pub apps_allowed: PathBuf,
+    sight: Arc<Mutex<Sight>>,
+    /// Actions waiting for the person, by the number on their card.
+    actions: Arc<Mutex<Vec<Option<Action>>>>,
 }
 
 impl Toolbox {
@@ -102,6 +126,9 @@ impl Toolbox {
             documents: IndexPaths::in_home(home),
             embedder: Model::new("/run/a1990-embed.sock"),
             web_socket: "/run/a1990-web.sock".into(),
+            apps_allowed: home.join(".config/aid/apps"),
+            sight: Arc::default(),
+            actions: Arc::default(),
         }
     }
 
@@ -114,6 +141,9 @@ impl Toolbox {
         if !self.documents.chosen().is_empty() {
             names.push("search_documents");
         }
+        if self.apps_allowed.exists() {
+            names.extend(["ui_look", "ui_action"]);
+        }
         if self.web_socket.exists() {
             names.push("web_fetch_md");
         }
@@ -122,6 +152,13 @@ impl Toolbox {
 
     pub fn maildir(&self) -> Maildir {
         Maildir::new(&self.mail.inbox, &self.mail.drafts)
+    }
+
+    /// Carries out an action the person approved, or drops it. Each works once.
+    pub fn decide_action(&self, id: usize, approve: bool) -> io::Result<()> {
+        let action = self.actions.lock().unwrap().get_mut(id).and_then(Option::take);
+        let action = action.ok_or_else(|| io::Error::other("This was decided already."))?;
+        if approve { Desktop::connect()?.carry_out(&action) } else { Ok(()) }
     }
 
     /// Runs one tool. `typed` is everything the person wrote in this chat.
@@ -181,6 +218,18 @@ impl Toolbox {
                     "Suggested. It is not active: the person has to press Approve below.".into(),
                     Some(Card::Job { id: job.id, text: job.describe(), schedule: job.schedule }),
                 ))
+            }
+            Call::UiLook(Look { window }) => {
+                let mut sight = self.sight.lock().unwrap();
+                Ok((Desktop::connect().and_then(|desktop| desktop.look(&window, &mut sight)).map_err(explain)?, None))
+            }
+            Call::UiAction(Act { ref_id, op, text }) => {
+                let op = UiOp::from_name(&op).ok_or("There is no such action.")?;
+                let action = self.sight.lock().unwrap().suggest(&ref_id, op, &text)?;
+                let mut actions = self.actions.lock().unwrap();
+                let card = Card::Action { id: actions.len(), text: action.describe() };
+                actions.push(Some(action));
+                Ok(("Suggested. Nothing has happened yet: the person has to approve it below.".into(), Some(card)))
             }
             Call::SearchDocuments(Search { query }) => {
                 let vector = embed(&self.embedder, "query: ", &[query.clone()]).and_then(|mut vectors| vectors.pop());

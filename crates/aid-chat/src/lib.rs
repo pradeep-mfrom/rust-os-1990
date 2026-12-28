@@ -231,6 +231,12 @@ struct JobChoice {
 }
 
 #[derive(Deserialize)]
+struct ActionChoice {
+    id: usize,
+    approve: bool,
+}
+
+#[derive(Deserialize)]
 struct DraftChoice {
     to: String,
     subject: String,
@@ -276,6 +282,11 @@ impl Server {
                 self.guard.forget(&mut self.gateway.lock().unwrap()).map(|()| "The record is deleted.".into())
             }
             ("POST", "/job") => read(&request.body).and_then(|choice| self.decide(choice)),
+            ("POST", "/action") => read(&request.body).and_then(|choice: ActionChoice| {
+                self.toolbox.decide_action(choice.id, choice.approve)?;
+                Ok(if choice.approve { "Done" } else { "Declined" }.into())
+            }),
+            ("POST", "/apps") => read(&request.body).and_then(|allow| self.allow_apps(allow)),
             ("POST", "/draft") => read(&request.body).and_then(open_draft),
             ("POST", "/documents") => self.choose_folder(),
             ("POST", "/mail") => read(&request.body).and_then(|form| self.connect_mail(form)),
@@ -295,7 +306,7 @@ impl Server {
             .map(|job| json!({"kind": "job", "id": job.id, "text": job.describe(), "schedule": job.schedule}))
             .collect();
         let state = json!({"mail": self.toolbox.mail.is_connected(), "jobs": jobs,
-                           "folders": self.toolbox.documents.chosen()});
+                           "folders": self.toolbox.documents.chosen(), "apps": self.toolbox.apps_allowed.exists()});
         respond(stream, "200 OK", "application/json", "", &state.to_string())
     }
 
@@ -322,6 +333,19 @@ impl Server {
         let job = queue.approve(choice.id, &aid_cron::units_folder(Path::new(&home)))?;
         aid_cron::start_timer(&job)?;
         Ok("Approved".into())
+    }
+
+    fn allow_apps(&self, allow: bool) -> io::Result<String> {
+        let allowed = &self.toolbox.apps_allowed;
+        if allow {
+            std::fs::create_dir_all(allowed.parent().expect("has a folder"))?;
+            std::fs::write(allowed, "")?;
+            return Ok("The assistant can look at your open apps.".into());
+        }
+        match std::fs::remove_file(allowed) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok("The assistant can no longer look at your apps.".into()),
+        }
     }
 
     /// Lets the person pick a folder, then reads it in the background.

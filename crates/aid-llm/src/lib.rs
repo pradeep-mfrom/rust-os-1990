@@ -82,10 +82,16 @@ pub const TOOL_CATALOG: &[ToolSpec] = &[
         json_schema: r#"{"type":"object","properties":{"name":{"type":"string","pattern":"^[a-z0-9-]{1,40}$","description":"Short name such as call-mum"},"schedule":{"type":"string","maxLength":60,"description":"systemd calendar time. Once: 2026-12-31 17:00:00. Daily: *-*-* 08:30:00. Weekly: Mon *-*-* 09:00:00"},"template_id":{"type":"string","enum":["reminder_notify","daily_mail_digest","backup_home","git_repo_status"]},"params":{"type":"string","maxLength":160,"description":"The reminder's text, or the folder for git_repo_status, or empty"}},"required":["name","schedule","template_id","params"],"additionalProperties":false}"#,
     },
     ToolSpec {
+        name: "ui_look",
+        description: "Reads an open window of another app and gives each control a ref such as r3. With an empty name it lists the open windows.",
+        side_effect: "read-only, never password managers, terminals or private windows",
+        json_schema: r#"{"type":"object","properties":{"window":{"type":"string","maxLength":80,"description":"Part of the window's title or app name"}},"required":["window"],"additionalProperties":false}"#,
+    },
+    ToolSpec {
         name: "ui_action",
-        description: "Presses, focuses or fills in one control of an open app, by its ref.",
-        side_effect: "AT-SPI ref action on allowed non-sensitive app",
-        json_schema: r#"{"type":"object","properties":{"ref_id":{"type":"string"},"op":{"type":"string"}},"required":["ref_id","op"],"additionalProperties":false}"#,
+        description: "Suggests to press, focus or fill in one control of the window that ui_look read last. The person has to approve it.",
+        side_effect: "one control in an allowed app, after the person's click",
+        json_schema: r#"{"type":"object","properties":{"ref_id":{"type":"string","description":"From ui_look, such as r3"},"op":{"type":"string","enum":["press","focus","type_text"]},"text":{"type":"string","maxLength":2000,"description":"What to write, for type_text; otherwise empty"}},"required":["ref_id","op","text"],"additionalProperties":false}"#,
     },
     ToolSpec {
         name: "search_documents",
@@ -135,7 +141,7 @@ mod tests {
 
     #[test]
     fn catalog_contains_only_typed_tools_and_no_shell() {
-        assert_eq!(TOOL_CATALOG.len(), 7);
+        assert_eq!(TOOL_CATALOG.len(), 8);
         assert!(lookup_tool("mail_create_draft").is_some());
         assert!(lookup_tool("cron_propose").is_some());
         assert!(lookup_tool("bash").is_none());
