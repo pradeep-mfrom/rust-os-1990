@@ -1,0 +1,34 @@
+name: DEBUG voice
+on:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/debug-voice.yml"]
+permissions:
+  contents: read
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
+      - run: |
+          cd "$(mktemp -d)"
+          B=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1
+          curl -sSLo m.bin $B/ggml-base.en-q5_1.bin
+          curl -sSLo vad.bin https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin
+          curl -sSL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2 | tar xj
+          K=kokoro-int8-en-v0_19
+          N="builtins.getFlake \"git+file://$GITHUB_WORKSPACE?dir=config/nixos\""
+          nix build --impure -o w --expr "let f = $N; p = f.inputs.nixpkgs.legacyPackages.x86_64-linux; in p.whisper-cpp.override { withFFmpegSupport = false; withSDL = false; }" 2>&1 | tail -3
+          nix build --impure -o s --expr "($N).inputs.nixpkgs.legacyPackages.x86_64-linux.sherpa-onnx" 2>&1 | tail -3
+          s/bin/sherpa-onnx-offline-tts --kokoro-model=$K/model.int8.onnx --kokoro-voices=$K/voices.bin --kokoro-tokens=$K/tokens.txt --kokoro-data-dir=$K/espeak-ng-data --output-filename=q24.wav "What is the capital of France?" > /dev/null 2>&1
+          sudo apt-get install -y sox > /dev/null 2>&1
+          sox q24.wav -r 16000 short.wav; sox q24.wav -r 16000 padded.wav pad 7 1
+          for f in short padded; do
+            for o in "" "--no-prints" "--vad --vad-model vad.bin" "--vad --vad-model vad.bin --vad-speech-pad-ms 300" "--no-prints --no-timestamps --threads 6 --no-gpu --vad --vad-model vad.bin"; do
+              echo "RESULT $f [$o]"
+              w/bin/whisper-cli --model m.bin $o --file - < $f.wav 2> err | sed 's/^/RESULT   /' || true
+              tail -2 err | sed 's/^/ERR /'
+            done
+          done
