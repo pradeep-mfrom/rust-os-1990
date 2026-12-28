@@ -2,7 +2,7 @@
 # shows the window. The model leaves memory by itself soon after.
 
 wish=""
-[ "${1:-}" = --talk ] && wish=talk
+[ "${1:-}" = --talk ] && wish="talk"
 
 # One window is enough; a second start only wakes the first.
 if busctl --user status org.a1990.Assistant > /dev/null 2>&1; then
