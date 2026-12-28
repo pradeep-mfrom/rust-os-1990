@@ -60,7 +60,7 @@ in
     machine.succeed(as_me("mkdir -p ~/.config/cosmic/com.system76.CosmicTheme.Mode/v1; printf false > ~/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark"))
     machine.sleep(5)
     picture("windows-light")
-    machine.succeed(as_me("systemctl --user stop app-under-test"))
+    machine.succeed(as_me("systemctl --user stop app-com.system76.CosmicFiles"))
     machine.succeed(as_me("systemctl --user stop second"))
     with subtest("A GNOME program opened after the switch is light too"):
         machine.succeed(as_me("systemd-run --user --quiet --unit=third --property=RemainAfterExit=yes gtk-launch org.gnome.Calculator"))

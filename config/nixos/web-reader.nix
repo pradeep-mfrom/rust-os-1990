@@ -50,7 +50,9 @@ in
       ProtectControlGroups = true;
       RestrictNamespaces = true;
       CapabilityBoundingSet = "";
-      SystemCallFilter = [ "@system-service" "~@privileged" ];
+      # The page's scripts run in V8, which protects its memory with @pkey.
+      SystemCallFilter = [ "@system-service" "@pkey" "~@privileged" ];
+      SystemCallErrorNumber = "EPERM"; # refuse, but do not kill
       InaccessiblePaths = [ "/models" "-/run/aid" "-/run/a1990-model.sock" "-/run/dbus" ];
 
       # Names are looked up through nscd, so the page never talks to the router.

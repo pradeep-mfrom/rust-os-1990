@@ -109,6 +109,8 @@ in
         machine.succeed("pkill -f '[w]indow.js'")
         machine.wait_until_fails("systemctl is-active a1990-model", timeout=400)
         machine.log(machine.succeed("free -m"))
+        words, _, _ = ask("What is the capital of Italy?")
+        assert "Rome" in words, words
 
     assert not problems, "\n".join(problems)
   '';

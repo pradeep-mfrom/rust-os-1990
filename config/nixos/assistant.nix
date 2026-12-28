@@ -119,6 +119,10 @@ let
           runtimeInputs = [ pkgs.llama-cpp-vulkan ];
           text = run "/run/aid/${name}.sock";
         });
+        # The last run leaves its socket behind, and would then be in the way.
+        ExecStartPre = "${pkgs.coreutils}/bin/rm -f /run/aid/${name}.sock";
+        # The door opens once somebody listens behind it.
+        ExecStartPost = "${pkgs.bash}/bin/sh -c 'until [ -S /run/aid/${name}.sock ]; do ${pkgs.coreutils}/bin/sleep 0.05; done'";
         PrivateNetwork = true;
         RestrictAddressFamilies = [ "AF_UNIX" ];
         ReadWritePaths = [ "/run/aid" ];

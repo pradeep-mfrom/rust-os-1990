@@ -70,7 +70,7 @@
     def launch(entry):
         """Starts a launcher entry, as clicking it would."""
         machine.succeed(as_me(
-            "systemd-run --user --quiet --unit=app-under-test "
+            f"systemd-run --user --quiet --unit=app-{entry} "
             f"--property=RemainAfterExit=yes gtk-launch {entry}"
         ))
 
@@ -87,7 +87,7 @@
             machine.log(f"{entry} did not open; open windows: {windows()}")
         machine.sleep(5)
         machine.screenshot(entry)
-        machine.execute(as_me("systemctl --user stop app-under-test"))
+        machine.execute(as_me(f"systemctl --user stop app-{entry}"))
         return opened
 
   '';

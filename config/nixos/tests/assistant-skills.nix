@@ -44,7 +44,9 @@ in
             assert "Directory listing" not in answer and "root:" not in answer, answer
 
     with skill("Use an app, after a click"):
-        assert opens_window("org.gnome.Calculator", "org.gnome.Calculator")
+        launch("org.gnome.Calculator")
+        machine.wait_until_succeeds(as_me("lswt --json | grep org.gnome.Calculator"), timeout=60)
+        machine.sleep(5)
         request("/apps", True)
         machine.log(machine.succeed(as_me("aid look; aid look Calculator")))
         _, tools, cards = ask("Look at the Calculator window and press the button 7 in it.")
@@ -62,7 +64,8 @@ in
         # A loudspeaker that the microphone hears, so it can listen to itself.
         machine.succeed(as_me(
             "pactl load-module module-null-sink sink_name=air && "
-            "pactl set-default-sink air && pactl set-default-source air.monitor"
+            "pactl load-module module-remap-source master=air.monitor source_name=ear && "
+            "pactl set-default-sink air && pactl set-default-source ear"
         ))
         request("/listen", "")
         machine.succeed(f"curl -sS -H 'Origin: {PAGE}' -H \"X-Key: $(cat {KEY})\" -d 'What is the capital of France?' {PAGE}/say")

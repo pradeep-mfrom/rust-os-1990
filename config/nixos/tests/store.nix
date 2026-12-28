@@ -42,7 +42,7 @@ in
         machine.wait_until_succeeds(as_me("lswt --json | grep -i libreoffice"), timeout=300)
         machine.sleep(10)
         machine.screenshot("libreoffice")
-        machine.execute(as_me("flatpak kill org.libreoffice.LibreOffice; systemctl --user stop app-under-test"))
+        machine.execute(as_me("flatpak kill org.libreoffice.LibreOffice; systemctl --user stop app-org.libreoffice.LibreOffice"))
 
     with subtest("From now on the icon opens the real LibreOffice"):
         entry = "/var/lib/flatpak/exports/share/applications/org.libreoffice.LibreOffice.desktop"
