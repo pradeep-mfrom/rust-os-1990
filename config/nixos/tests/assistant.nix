@@ -109,6 +109,10 @@ in
         machine.succeed("pkill -f '[w]indow.js'")
         machine.wait_until_fails("systemctl is-active a1990-model", timeout=400)
         machine.log(machine.succeed("free -m"))
+        # And it comes back when the person opens the window again.
+        machine.execute(as_me("systemctl --user stop app-org.a1990.Assistant"))
+        launch("org.a1990.Assistant")
+        machine.wait_until_succeeds(f"curl -sf -H \"X-Key: $(cat {KEY})\" {PAGE}/ready", timeout=60)
         words, _, _ = ask("What is the capital of Italy?")
         assert "Rome" in words, words
 
