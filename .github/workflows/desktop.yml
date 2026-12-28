@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The window manager and container engine, which the public cache lacks.
+  # The window manager, control center and container engine, which the public cache
+  # lacks. What did not change comes from the last time.
   compiled:
     name: Compile our own parts
     runs-on: ubuntu-latest
@@ -30,11 +31,15 @@ jobs:
         id: cache
         with:
           path: compiled-cache
-          key: ${{ steps.identify.outputs.path }}
+          key: compiled-${{ steps.identify.outputs.path }}
+          restore-keys: compiled-
       - name: Compile
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          nix build ./config/nixos#compiled --out-link compiled
+          mkdir -p compiled-cache
+          nix build ./config/nixos#compiled --out-link compiled \
+            --option extra-substituters "file://$PWD/compiled-cache" --option require-sigs false
+          rm -rf compiled-cache
           nix copy --to "file://$PWD/compiled-cache?compression=zstd" ./compiled
 
   test:
@@ -72,7 +77,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: compiled-cache
-          key: ${{ needs.compiled.outputs.path }}
+          key: compiled-${{ needs.compiled.outputs.path }}
           fail-on-cache-miss: true
       - name: Take over the compiled parts
         run: |
@@ -94,8 +99,12 @@ jobs:
         run: |
           shopt -s nullglob
           films=(screenshots/*.ppm)
-          [ ${#films[@]} = 0 ] || nix shell nixpkgs#imagemagick -c mogrify -format jpg -resize 50% "${films[@]}"
+          [ ${#films[@]} = 0 ] || nix shell nixpkgs#imagemagick -c mogrify -format jpg -quality 80 -resize 60% "${films[@]}"
           rm -f screenshots/*.ppm
+      - name: DEBUG pictures in the log
+        if: always()
+        run: |
+          nix shell nixpkgs#imagemagick -c bash -c 'for f in screenshots/*.png; do echo "PIC $(basename "$f") $(magick "$f" -quality 82 jpg:- | base64 -w0)"; done; last=; for f in screenshots/film-app*.jpg; do [ -e "$f" ] || continue; now=$(md5sum < "$f"); [ "$now" = "$last" ] || echo "PIC $(basename "$f" .jpg).png $(base64 -w0 "$f")"; last=$now; done; true'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

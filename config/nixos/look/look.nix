@@ -38,7 +38,26 @@ let
     gaps = "(8, 8)";
     font = font sans;
     mono_font = font mono;
-    frosted = "Medium";
+    frosted = "High";
+    # How solid the glass is at each strength of blur, in COSMIC's steps but clearer
+    # throughout: 55 % at ours, where COSMIC has 72 %.
+    alpha_map = ''
+      (
+          extremely_low: 0.735,
+          extremely_low_2: 0.712,
+          very_low: 0.689,
+          very_low_2: 0.666,
+          low: 0.643,
+          low_2: 0.62,
+          medium: 0.597,
+          medium_2: 0.573,
+          high: 0.55,
+          high_2: 0.527,
+          very_high: 0.495,
+          very_high_2: 0.481,
+          extremely_high: 0.458,
+          extremely_high_2: 0.435,
+      )'';
     frosted_applets = "true";
     frosted_panel = "true";
     frosted_system_interface = "true";
@@ -239,6 +258,21 @@ let
   '';
   bars = {
     Panel = {
+      # Sound, Bluetooth and tiling are in the control center.
+      plugins_wings = ''
+        Some(([
+            "com.system76.CosmicPanelWorkspacesButton",
+            "com.system76.CosmicPanelAppButton",
+        ], [
+            "com.system76.CosmicAppletInputSources",
+            "com.system76.CosmicAppletA11y",
+            "com.system76.CosmicAppletStatusArea",
+            "com.system76.CosmicAppletNetwork",
+            "com.system76.CosmicAppletBattery",
+            "org.a1990.ControlCenter",
+            "com.system76.CosmicAppletNotifications",
+            "com.system76.CosmicAppletPower",
+        ]))'';
       anchor_gap = "true";
       margin = "8";
       border_radius_override = "Some(16)";
@@ -282,7 +316,8 @@ in
     monospace = [ mono ];
   };
 
-  environment.systemPackages = map lib.hiPrio defaults ++ [ icons papirus wallpaper pkgs.adw-gtk3 barDefaults ];
+  environment.systemPackages = map lib.hiPrio defaults
+    ++ [ icons papirus wallpaper pkgs.adw-gtk3 barDefaults pkgs.a1990-control-center ];
 
   # The sign-in screen shows each person's own look. Its helper is a system service
   # and would not find the defaults above by itself.

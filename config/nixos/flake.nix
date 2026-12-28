@@ -24,7 +24,9 @@
       system = "x86_64-linux";
 
       # The packages with our changes; the tests take theirs from here.
-      ours = nixpkgs.lib.composeExtensions (import ./motion/overlay.nix) (_: _: {
+      ours = nixpkgs.lib.composeExtensions (import ./motion/overlay.nix) (final: _: {
+        a1990-control-center = final.callPackage ./control-center/package.nix { };
+
         # Only the engine: the `docker` commands come from nixpkgs. Putting a port
         # on the public internet is taken out, whichever way it is asked for.
         kiri = kiri.packages.${system}.kiri-lite.overrideAttrs {
@@ -121,8 +123,9 @@
         };
 
         # What we change and the public cache lacks, so GitHub compiles it once as
-        # well: the window manager with our motion, and the container engine.
-        compiled = pkgs.linkFarm "a1990-compiled" { inherit (pkgs) cosmic-comp kiri; };
+        # well: the window manager with our motion and glass, the control center, and
+        # the container engine.
+        compiled = pkgs.linkFarm "a1990-compiled" { inherit (pkgs) a1990-control-center cosmic-comp kiri; };
 
         # Installs an app from Flathub in a VM; needs the internet.
         store-test = (test ./tests/store.nix).driver;

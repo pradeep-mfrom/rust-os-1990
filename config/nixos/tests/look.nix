@@ -1,5 +1,5 @@
 # Takes pictures of the desktop's look, dark and light, and checks that a new
-# account gets it instead of COSMIC's own defaults.
+# account gets it instead of COSMIC's own defaults. Then it uses the control center.
 let
   session = import ./session.nix;
 in
@@ -9,6 +9,8 @@ in
 
   nodes.machine = {
     imports = [ session.machine ];
+    # A Wi-Fi card that exists only in software.
+    boot.kernelModules = [ "mac80211_hwsim" ];
     # The first-run window would be in the pictures.
     systemd.tmpfiles.rules = [
       "d /home/me/.config 0755 me users -"
@@ -73,5 +75,32 @@ in
     machine.succeed(as_me("systemd-run --user --quiet --unit=settings --property=RemainAfterExit=yes gtk-launch com.system76.CosmicSettings"))
     machine.sleep(20)
     picture("settings-light")
+    launch("com.system76.CosmicFiles")
+    machine.sleep(10)
+
+    with subtest("The control center opens from the top bar"):
+        # Its place depends on the symbols beside it, so look from the right.
+        for x in range(1412, 1200, -20):
+            click(x, 28)
+            machine.sleep(5)
+            if find_word("Tile"):
+                break
+        else:
+            raise Exception("no symbol in the bar opens the control center")
+        picture("control-center-light")
+
+    with subtest("Its switches work"):
+        click_word("Dark")
+        machine.wait_until_succeeds("grep true ~me/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark", timeout=20)
+        machine.sleep(5)
+        click_word("disturb")
+        machine.wait_until_succeeds("grep true ~me/.config/cosmic/com.system76.CosmicNotifications/v1/do_not_disturb", timeout=20)
+        assert "enabled" in machine.succeed("nmcli radio wifi")
+        picture("control-center-dark")
+        click_word("Wi-Fi")
+        machine.wait_until_succeeds("nmcli radio wifi | grep disabled", timeout=20)
+        click_word("Tile")
+        machine.wait_until_succeeds("grep false ~me/.config/cosmic/com.system76.CosmicComp/v1/autotile", timeout=20)
+        picture("control-center-switched")
   '';
 }

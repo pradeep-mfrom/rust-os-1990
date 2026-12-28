@@ -72,7 +72,7 @@ jobs:
         id: compiled-cache
         with:
           path: compiled-cache
-          key: ${{ steps.compiled.outputs.path }}
+          key: compiled-${{ steps.compiled.outputs.path }}
       - name: Take over the compiled parts
         if: steps.compiled-cache.outputs.cache-hit == 'true'
         run: |
