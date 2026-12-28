@@ -309,9 +309,14 @@ def main():
         assert stick.run(f"echo {shlex.quote(PASSWORD)} | a1990-install run {part} anna Anna")[0] != 0, part
 
     step("Install")
-    # Installing twice covers starting over after a failed attempt.
-    for _ in range(2):
+    # Installing twice covers starting over after an attempt that failed halfway.
+    for attempt in range(2):
         part = stick.succeed("a1990-install list").split("\t")[0]
+        if attempt:
+            stick.succeed(
+                f"printf %s {shlex.quote(PASSWORD)} | cryptsetup open --key-file - {part} a1990"
+                " && mount /dev/mapper/a1990 /mnt"
+            )
         # In the background, so that a failure can show how far it got.
         stick.succeed(
             f"rm -f /tmp/result; (echo {shlex.quote(PASSWORD)} | a1990-install run {part} anna 'Anna Example'"
@@ -354,6 +359,28 @@ def main():
         output = disk.succeed(f"a1990-update {shlex.quote(flake)}", 1800)
         print(output[-1500:])
         assert "Already up to date" in output
+
+        step("Install an ordinary update")
+        # It changes the initrd, as new packages do, and keeps the Apple kernel.
+        source, _, name = flake.partition("#")
+        newer = f"""
+          {{
+            inputs.now.url = "{source}";
+            outputs = {{ now, ... }}: {{
+              nixosConfigurations.{name} = now.nixosConfigurations.{name}.extendModules {{
+                modules = [ {{
+                  boot.initrd.kernelModules = [ "loop" ];
+                  environment.etc.a1990-newer.text = "yes";
+                }} ];
+              }};
+            }};
+          }}
+        """
+        disk.succeed(f"mkdir /tmp/newer && printf %s {shlex.quote(newer)} > /tmp/newer/flake.nix")
+        output = disk.succeed(f"a1990-update path:/tmp/newer#{name}", 1800)
+        print(output[-1500:])
+        assert "The update is ready" in output
+        disk.succeed("test -e /nix/var/nix/profiles/system/etc/a1990-newer")
 
     step("Go back from a bad update")
     # The radeon-off system stands in for the update: it is easy to tell apart.

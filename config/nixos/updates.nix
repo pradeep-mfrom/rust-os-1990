@@ -20,9 +20,12 @@ let
 
       # A new Apple kernel is not in any download cache; compiling it takes hours
       # and a lot of battery, so that only happens when you ask for it.
-      system="''${flake%#*}#nixosConfigurations.''${flake#*#}.config.system.build.toplevel"
-      plan=$(nix build --refresh --dry-run "$system" 2>&1) || { echo "$plan" >&2; exit 1; }
-      if ! $with_kernel && grep -q 'linux-t2-.*\.drv' <<<"$plan"; then
+      # The plan is searched for the kernel itself, because other parts, such as the
+      # initrd, carry its name too and are rebuilt with every update.
+      config="''${flake%#*}#nixosConfigurations.''${flake#*#}.config"
+      plan=$(nix build --refresh --dry-run "$config.system.build.toplevel" 2>&1) || { echo "$plan" >&2; exit 1; }
+      kernel=$(nix eval --raw "$config.boot.kernelPackages.kernel.drvPath")
+      if ! $with_kernel && grep -qF "$kernel" <<<"$plan"; then
         echo "This update has a new Apple kernel, which takes hours to compile."
         echo "Run it when the Mac is plugged in: sudo a1990-update --with-kernel"
         exit 0

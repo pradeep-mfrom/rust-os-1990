@@ -97,6 +97,8 @@ run() {
   [ "${#password}" -ge 8 ] || die "the password needs at least 8 characters"
   usable "$part" >/dev/null || die "$part is not a partition this installer may use"
   locate "$part"
+  # What an attempt that failed halfway left behind.
+  if [ "$(findmnt --noheadings --output SOURCE /mnt)" = /dev/mapper/a1990 ]; then umount --recursive /mnt; fi
   ! mountpoint --quiet /mnt || die "/mnt is in use"
 
   # A partition from an earlier install sits right behind its boot partition.
