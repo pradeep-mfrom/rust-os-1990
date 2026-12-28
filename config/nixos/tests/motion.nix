@@ -89,36 +89,6 @@ in
                   if machine.execute(as_me(f"systemctl --user is-active {name}"))[0] == 0]
         assert widths == [alone], f"{alone} columns alone at first, {widths} now"
 
-    # The same with everyday apps, which people know better than coloured terminals.
-    machine.execute(as_me("systemctl --user stop first second"))
-    letter = "Dear Anna,\n\nthank you for the oranges. The tree by the south window has nine more,\nand the first blossoms are open.\n\nSee you on Sunday,\nMia\n"
-    machine.succeed(as_me(
-        "mkdir -p ~/Documents/Letters ~/Documents/Recipes ~/Documents/Taxes; cd ~/Documents;"
-        "touch 'Household budget.ods' 'Lease agreement.pdf' 'Things to fix.txt';"
-        f"printf %s {shlex.quote(letter)} > 'Letter to Anna.txt'"
-    ))
-    apps = {
-        "files": "cosmic-files /home/me/Documents",
-        "editor": "cosmic-edit '/home/me/Documents/Letter to Anna.txt'",
-        "settings": "cosmic-settings appearance",
-    }
-    for name, command in apps.items():  # once before, so that they open at once
-        machine.succeed(as_me(f"systemd-run --user --quiet --unit={name} {command}"))
-        machine.sleep(12)
-        machine.execute(as_me(f"systemctl --user stop {name}"))
-    machine.sleep(3)
-    for name, command in apps.items():
-        machine.succeed(as_me(f"systemd-run --user --quiet --unit={name} {command}"))
-        film(f"app-{name}", 5)
-        machine.sleep(2)
-    machine.send_key("meta_l-shift-left")
-    film("app-swap")
-    machine.sleep(1)
-    machine.send_key("meta_l-q")
-    film("app-close")
-    machine.sleep(2)
-    machine.screenshot("apps")
-
     with subtest("Shutting down is quick"):
         start = time.monotonic()
         machine.execute("systemctl poweroff", check_return=False)

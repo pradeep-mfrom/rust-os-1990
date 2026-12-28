@@ -94,11 +94,11 @@
 
     def find_word(word):
         """Where a word is on the screen, or None. Needs `enableOCR`."""
-        machine.screenshot("reading")
-        picture = str(machine.out_dir / "reading.png")
+        picture = f"{machine.out_dir}/reading.ppm"  # a format that every tool knows
+        machine.send_monitor_command(f"screendump {picture}")
         for look in ([], ["-negate"]):
             large = subprocess.run(
-                ["magick", picture, "-colorspace", "Gray", *look, "-resize", "300%", "png:-"],
+                ["magick", picture, "-colorspace", "Gray", *look, "-resize", "300%", "pgm:-"],
                 check=True, stdout=subprocess.PIPE,
             ).stdout
             table = subprocess.run(
